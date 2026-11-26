@@ -1,0 +1,133 @@
+# minghui_remote_inference
+
+Serve VLA models on this H100 server for
+[Colosseum Policy Server](https://github.com/frodobots-org/colosseum-policy-server).
+This is the no-queue version of [`nscc_pbs_remote_inference`](../nscc_pbs_remote_inference/README.md):
+there is no PBS. One script starts the models directly on 4 free H100s (80 GB each), 2 per robot, and makes
+them reachable over Tailscale as `colosseum-so101` and `colosseum-yam`, the same names as NSCC and Hopper. so101 and yam can run together.
+
+Everything lives under `/home/minghui/tansang`:
+
+| What | Where |
+|---|---|
+| Code | `robocolosseum-host/minghui_remote_inference/` |
+| Conda envs (prefixes, built with `/home/minghui/miniconda3`) | `envs/{lerobot-v0.6.1,colosseum-pi05,lingbot-vla-v2,g05,sam3,tools}` |
+| Upstream source | `projects/{GalaxeaVLA,lingbot-vla-v2,lerobot-pi05-so101}` |
+| Checkpoints | `cache/hf/hub`, `cache/G05-e312be81`, `cache/modelscope` |
+| Tailscale binaries | `tools/tailscale` |
+| Logs | `logs/minghui_remote_inference/<robot>/<model>/{stdout,stderr}.<run>.log` |
+
+The policies, configs, HTTP server and relay are the same as on NSCC. Only the paths and the
+launcher are different.
+
+## First-time setup
+
+```bash
+cd /home/minghui/tansang/robocolosseum-host
+cp minghui_remote_inference/.env.example minghui_remote_inference/.env   # set TS_AUTHKEY and HF_TOKEN
+bash minghui_remote_inference/scripts/setup.sh all     # envs, checkpoints, Tailscale, then a check
+bash minghui_remote_inference/scripts/setup.sh check   # lists anything still missing
+```
+
+Steps can be rerun one at a time (`setup.sh models`, `setup.sh lingbot`, ...). `models` skips the
+private and gated repos when `HF_TOKEN` is unset. Those are `RoboColosseum/LingBot-MolmoAct2-So101`,
+`RoboColosseum/G05-MolmoAct2-YAM`, `google/paligemma-3b-pt-224` and `OpenGalaxea/G05`. Accept the
+two gates on huggingface.co with the token's account first.
+
+## 1. Start the models
+
+Run this in `tmux`. It stays in the foreground, and Ctrl-C stops everything:
+
+```bash
+cd /home/minghui/tansang/robocolosseum-host
+bash minghui_remote_inference/scripts/start.sh                 # so101 + yam, all models, Tailscale
+```
+
+The script picks the first 4 GPUs that have no processes (`NUM_GPUS=4`) and splits them evenly
+between the robots, in order. With `--gpus 4,5,6,7`, so101 gets 4–5 and yam gets 6–7, so the two
+robots never share a GPU. Within its GPUs, each robot's models go onto the GPU with the most memory
+left, largest model first. `--shared` lets both robots use all the GPUs instead. Each robot joins the tailnet as `colosseum-<robot>`.
+These are the same names the NSCC/Hopper jobs use, so stop those first. If a node with the name is
+still online, this run joins as `colosseum-<robot>-1` and prints a warning. To use other names, set
+`TS_PREFIX=...` (e.g. `TS_PREFIX=colosseum-h100` gives `colosseum-so101`).
+After 1–5 min it prints `READY <robot>/<model>` for each model, then the GPU memory in use. Other
+forms:
+
+```bash
+bash minghui_remote_inference/scripts/start.sh so101                        # one robot
+bash minghui_remote_inference/scripts/start.sh so101=molmoact2:pi05 yam=groot
+bash minghui_remote_inference/scripts/start.sh --gpus 4,5,6,7 so101 yam     # choose the GPUs
+bash minghui_remote_inference/scripts/start.sh --no-tunnel so101            # 127.0.0.1 only
+CUDA_VISIBLE_DEVICES=4 bash minghui_remote_inference/scripts/serve.sh pi05 so101 9102   # one model, by hand
+```
+
+| Robot | Models, in port order | Ports |
+|---|---|---|
+| so101 | molmoact2, pi05, groot, g05, lingbot, sam3 | 9101–9106 |
+| yam | molmoact2, pi05, groot, lingbot, g05 | 9111–9115 |
+
+The hostnames and ports are the same as on NSCC and Hopper.
+
+Check the servers locally with `python3 minghui_remote_inference/scripts/smoke_test.py so101 9101-9105`
+(or `yam 9111-9115`). It sends random 480×640 requests and prints the chunk shape and latency.
+
+**Memory.** Each robot needs ~70–80 GB in total, about 30–43 GB per GPU when split over 2 GPUs.
+With only 2 GPUs (`--gpus 4,5`), each robot gets one GPU; that is tight for so101 (~81 GB), so use
+`--shared` there, which fits both robots in ~152 GB of the 160 GB. If another process takes memory on
+those GPUs, start one robot only, or drop a model (`so101=molmoact2:pi05:groot`).
+
+## 2. Connect the Policy Server machine
+
+This works exactly as on NSCC, because the hostnames and ports are the same.
+[run_nscc_eval.sh](../nscc_pbs_remote_inference/README.md#3-run-an-evaluation-from-the-laptop)
+works unchanged:
+
+```bash
+bash ~/Workspace/run_nscc_eval.sh -e so101
+bash ~/Workspace/run_nscc_eval.sh -e yam
+```
+
+Or run the relays by hand:
+
+```bash
+tailscale status          # colosseum-so101 and colosseum-yam should be listed
+curl http://colosseum-so101:9101/healthz
+for i in 1 2 3 4 5; do python3 policy_server_relay.py --remote http://colosseum-so101:910$i --port 920$i & done
+for i in 1 2 3 4 5; do python3 policy_server_relay.py --remote http://colosseum-yam:911$i   --port 921$i & done
+```
+
+Endpoints, Hugging Face revisions, `max_horizon` and `adapter` are in the NSCC
+[README](../nscc_pbs_remote_inference/README.md#2-connect-the-policy-server-machine) and
+[DETAILS.md](../nscc_pbs_remote_inference/DETAILS.md#models). For so101 CaP-X, set
+`capx.sam3_url: http://colosseum-so101:9106`.
+
+**Diagnostics.** Each `/act` log line shows `upload` (request arriving over the network),
+`infer` (the model), and `move`: the largest joint change from the current state in the chunk,
+grippers excluded. A `move` near 0 means the robot will barely move. Start with
+`DUMP_REQUESTS=1 bash .../start.sh` to also save each request and reply as `.npz` in
+`logs/minghui_remote_inference/<robot>/<model>/requests.<run>/` (newest 200 kept), for replay.
+
+## Measured on these H100s
+
+Both robots ran together on GPUs 4 and 5, using 71 and 74 GB of 80 GB at idle, and 73 and 75 GB with
+every model called at once. These are `/act` round trips at 480×640 with no other load:
+
+| so101 | `/act` | yam | `/act` |
+|---|---|---|---|
+| molmoact2 (30×6) | 0.16 s | molmoact2 (30×14) | 0.17 s |
+| pi05 (50×6) | 0.32 s | pi05 (30×14) | 0.24 s |
+| groot (40×6) | 0.14 s | groot (16×14) | 0.13 s |
+| g05 (30×6) | 1.45 s | lingbot (30×14) | 0.23 s |
+| lingbot (50×6) | 0.23 s | g05 (32×14) | 1.39 s |
+
+All 11 servers are ready ~3 min after start.
+
+## Differences from NSCC
+
+| | NSCC | here |
+|---|---|---|
+| Scheduler | PBS (`qsub`, walltime) | none: `scripts/start.sh` in tmux |
+| GPUs | 5 H200 per robot, one model per GPU | 4 H100, 2 per robot, placed by memory |
+| Envs | uv venvs from the training repo | conda prefixes in `envs/` (`scripts/setup.sh`) |
+| lingbot env | training venv | upstream `create_train_env.sh` recipe, without mlflow |
+| SAM3 weights | copied in by hand | downloaded from ModelScope with curl |

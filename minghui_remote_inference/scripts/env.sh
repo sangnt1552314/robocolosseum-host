@@ -1,0 +1,82 @@
+# Shared paths for serving on this H100 server (sourced by the scripts in this folder).
+# Everything (code, conda envs, checkpoints, caches, logs) lives under $TANSANG_ROOT.
+# No queue: scripts run directly on the GPUs picked by start.sh.
+
+export TANSANG_ROOT=/home/minghui/tansang
+export HOST_ROOT="$TANSANG_ROOT/robocolosseum-host"
+export INFER_DIR="minghui_remote_inference"               # relative to $HOST_ROOT
+export INFER_ENV_FILE="$HOST_ROOT/$INFER_DIR/.env"        # git-ignored: TS_AUTHKEY, HF_TOKEN, ...
+export PROJECTS_ROOT="$TANSANG_ROOT/projects"             # upstream source checkouts
+export TOOLS_ROOT="$TANSANG_ROOT/tools"                   # tailscale, ngrok, cloudflared binaries
+export LOG_ROOT="$TANSANG_ROOT/logs/$INFER_DIR"
+export G05_ASSETS="$TANSANG_ROOT/cache/G05-e312be81"       # OpenGalaxea/G05 at the revision the configs pin
+
+# Conda envs are prefixes under $ENVS_ROOT (built by setup.sh with /home/minghui/miniconda3).
+export CONDA_ROOT=/home/minghui/miniconda3
+export ENVS_ROOT="$TANSANG_ROOT/envs"
+export TOOLS_ENV="$ENVS_ROOT/tools"               # uv + hf CLI
+export LEROBOT_ENV="$ENVS_ROOT/lerobot-v0.6.1"    # molmoact2, groot
+export PI05_ENV="$ENVS_ROOT/colosseum-pi05"       # LeRobot b6ec006 + hqfang/pi05-so100_101 patch
+export LINGBOT_ENV="$ENVS_ROOT/lingbot-vla-v2"    # projects/lingbot-vla-v2 @ be969b8
+export G05_ENV="$ENVS_ROOT/g05"                   # projects/GalaxeaVLA @ 89f2322 (uv.lock)
+export SAM3_ENV="$ENVS_ROOT/sam3"                 # SAM3 segmentation server for CaP-X LLMs
+
+export PATH="$TOOLS_ENV/bin:$PATH"
+# Ignore ~/.local/lib/python3.*: it has huggingface_hub 2.x (from the user-wide hf CLI), which
+# would shadow each env's own pinned copy.
+export PYTHONNOUSERSITE=1
+export UV_CACHE_DIR="$TANSANG_ROOT/cache/uv"
+export UV_PYTHON_INSTALL_DIR="$TANSANG_ROOT/python"
+export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-600}"
+export PIP_CACHE_DIR="$TANSANG_ROOT/cache/pip"
+export CONDA_PKGS_DIRS="$TANSANG_ROOT/cache/conda-pkgs"
+
+export HF_HOME="$TANSANG_ROOT/cache/hf"
+export HF_HUB_CACHE="$HF_HOME/hub"
+export MODELSCOPE_CACHE="$TANSANG_ROOT/cache/modelscope"
+export SAM3_CKPT="$MODELSCOPE_CACHE/models/facebook/sam3/sam3.pt"
+export TMPDIR="$TANSANG_ROOT/tmp"
+export TMP="$TMPDIR" TEMP="$TMPDIR"
+export TRITON_CACHE_DIR="$TANSANG_ROOT/cache/triton"
+export TORCHINDUCTOR_CACHE_DIR="$TANSANG_ROOT/cache/inductor"
+export TORCH_HOME="$TANSANG_ROOT/cache/torch"
+export XDG_CACHE_HOME="$TANSANG_ROOT/cache/xdg"
+export MPLCONFIGDIR="$TANSANG_ROOT/cache/matplotlib"
+
+mkdir -p "$TMPDIR" "$LOG_ROOT" "$HF_HUB_CACHE" "$TORCH_HOME" "$XDG_CACHE_HOME" "$MPLCONFIGDIR" \
+         "$UV_CACHE_DIR" "$PIP_CACHE_DIR" "$CONDA_PKGS_DIRS" "$PROJECTS_ROOT" "$TOOLS_ROOT" "$ENVS_ROOT"
+
+# First model port per embodiment (same as NSCC/Hopper, so run_nscc_eval.sh and the relays work).
+base_port() {  # base_port <robot>
+    case "$1" in
+        so101)  echo 9101 ;;
+        yam)    echo 9111 ;;
+        franka) echo 9121 ;;
+        *) echo "ERROR: unknown embodiment '$1' (so101, yam, franka)" >&2; return 1 ;;
+    esac
+}
+
+# Default model lists (and port order) per embodiment, as on NSCC.
+default_models() {  # default_models <robot>
+    case "$1" in
+        so101)  echo molmoact2:pi05:groot:g05:lingbot:sam3 ;;
+        yam)    echo molmoact2:pi05:groot:lingbot:g05 ;;
+        franka) echo molmoact2 ;;
+    esac
+}
+
+# GPU memory per server in MiB (measured steady state + ~0.5 GB CUDA context), used by start.sh to
+# place models. so101 needs ~81 GB, yam ~71 GB.
+model_mem_mib() {  # model_mem_mib <robot> <family>
+    case "$1/$2" in
+        */molmoact2) echo 13300 ;;
+        so101/pi05)  echo 18000 ;;
+        */pi05)      echo 10800 ;;
+        */groot)     echo 14800 ;;
+        so101/g05)   echo 18000 ;;
+        */g05)       echo 19000 ;;
+        */lingbot)   echo 14000 ;;
+        */sam3)      echo 4500 ;;
+        *)           echo 16000 ;;
+    esac
+}
