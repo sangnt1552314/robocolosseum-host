@@ -73,7 +73,7 @@ for i in 1 2 3 4 5; do python3 policy_server_relay.py --remote http://colosseum-
 
 so101 listens on ports 9101-9105 and yam on 9111-9115, the same as NSCC, so
 [`run_nscc_eval.sh`](../nscc_pbs_remote_inference/README.md#3-run-an-evaluation-from-the-laptop)
-also works with these jobs. Pass it `--no-sam3`, because Hopper jobs don't run SAM3.
+also works with these jobs.
 
 Endpoints for the Policy Server config:
 

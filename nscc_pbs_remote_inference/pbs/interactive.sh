@@ -53,7 +53,6 @@ trap stop INT TERM
 PORT=$BASE_PORT; i=0; OK=0
 for FAMILY in ${MODELS//:/ }; do
     HEALTH=/healthz
-    if [ "$FAMILY" = sam3 ]; then HEALTH=/openapi.json; fi   # sam3_server (FastAPI) has no /healthz
     while ! curl -sf -m 2 "http://127.0.0.1:$PORT$HEALTH" > /dev/null; do
         if ! kill -0 "${PIDS[$i]}" 2> /dev/null; then   # this family's server exited
             echo "FAILED $FAMILY/$ROBOT on port $PORT: see $LOG_ROOT/$ROBOT/$FAMILY/stderr.$PBS_JOBID.log" >&2

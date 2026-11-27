@@ -1,8 +1,7 @@
 #!/bin/bash
 # Start one server for <family> on <robot> at 127.0.0.1:<port>, from that family's conda env, on
 # the GPU(s) in CUDA_VISIBLE_DEVICES. Blocks until the server exits. start.sh calls this once per
-# model; run it by hand to test one model. Family `sam3` starts the SAM3 segmentation server for
-# CaP-X LLMs instead (no config, no /healthz).
+# model; run it by hand to test one model.
 #
 #   CUDA_VISIBLE_DEVICES=4 bash minghui_remote_inference/scripts/serve.sh <family> <robot> <port>
 set -euo pipefail
@@ -19,16 +18,11 @@ case "$FAMILY" in
     pi05)      ENV=$PI05_ENV ;;
     lingbot)   ENV=$LINGBOT_ENV ;;
     g05)       ENV=$G05_ENV ;;
-    sam3)      ENV=$SAM3_ENV ;;
-    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05, sam3)" >&2; exit 1 ;;
+    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05)" >&2; exit 1 ;;
 esac
 [ -x "$ENV/bin/python" ] || { echo "ERROR: no env at $ENV (run scripts/setup.sh)" >&2; exit 1; }
-if [ "$FAMILY" = sam3 ]; then
-    [ -s "$SAM3_CKPT" ] || { echo "ERROR: no SAM3 checkpoint at $SAM3_CKPT (run scripts/setup.sh sam3)" >&2; exit 1; }
-else
-    CONFIG="$INFER_DIR/configs/$ROBOT/$FAMILY.yaml"
-    [ -f "$CONFIG" ] || { echo "ERROR: no config $CONFIG" >&2; exit 1; }
-fi
+CONFIG="$INFER_DIR/configs/$ROBOT/$FAMILY.yaml"
+[ -f "$CONFIG" ] || { echo "ERROR: no config $CONFIG" >&2; exit 1; }
 
 RUN=${RUN_ID:-local}
 LOG_DIR="$LOG_ROOT/$ROBOT/$FAMILY"
@@ -42,9 +36,5 @@ if [ "${DUMP_REQUESTS:-}" = 1 ]; then export DUMP_REQUESTS="$LOG_DIR/requests.$R
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1
 {
     echo "Starting $FAMILY/$ROBOT at $(date) on $(hostname), GPU ${CUDA_VISIBLE_DEVICES:-all}"
-    if [ "$FAMILY" = sam3 ]; then
-        exec "$ENV/bin/python" -m sam3_server --host 127.0.0.1 --port "$PORT" --checkpoint "$SAM3_CKPT"
-    else
-        exec "$ENV/bin/python" "$INFER_DIR/colosseum_server.py" --robot "$ROBOT" --config "$CONFIG" --port "$PORT"
-    fi
+    exec "$ENV/bin/python" "$INFER_DIR/colosseum_server.py" --robot "$ROBOT" --config "$CONFIG" --port "$PORT"
 } > "$LOG_DIR/stdout.$RUN.log" 2> "$LOG_DIR/stderr.$RUN.log"

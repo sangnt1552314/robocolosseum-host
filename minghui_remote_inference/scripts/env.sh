@@ -19,7 +19,6 @@ export LEROBOT_ENV="$ENVS_ROOT/lerobot-v0.6.1"    # molmoact2, groot
 export PI05_ENV="$ENVS_ROOT/colosseum-pi05"       # LeRobot b6ec006 + hqfang/pi05-so100_101 patch
 export LINGBOT_ENV="$ENVS_ROOT/lingbot-vla-v2"    # projects/lingbot-vla-v2 @ be969b8
 export G05_ENV="$ENVS_ROOT/g05"                   # projects/GalaxeaVLA @ 89f2322 (uv.lock)
-export SAM3_ENV="$ENVS_ROOT/sam3"                 # SAM3 segmentation server for CaP-X LLMs
 
 export PATH="$TOOLS_ENV/bin:$PATH"
 # Ignore ~/.local/lib/python3.*: it has huggingface_hub 2.x (from the user-wide hf CLI), which
@@ -33,8 +32,6 @@ export CONDA_PKGS_DIRS="$TANSANG_ROOT/cache/conda-pkgs"
 
 export HF_HOME="$TANSANG_ROOT/cache/hf"
 export HF_HUB_CACHE="$HF_HOME/hub"
-export MODELSCOPE_CACHE="$TANSANG_ROOT/cache/modelscope"
-export SAM3_CKPT="$MODELSCOPE_CACHE/models/facebook/sam3/sam3.pt"
 export TMPDIR="$TANSANG_ROOT/tmp"
 export TMP="$TMPDIR" TEMP="$TMPDIR"
 export TRITON_CACHE_DIR="$TANSANG_ROOT/cache/triton"
@@ -59,14 +56,14 @@ base_port() {  # base_port <robot>
 # Default model lists (and port order) per embodiment, as on NSCC.
 default_models() {  # default_models <robot>
     case "$1" in
-        so101)  echo molmoact2:pi05:groot:g05:lingbot:sam3 ;;
+        so101)  echo molmoact2:pi05:groot:g05:lingbot ;;
         yam)    echo molmoact2:pi05:groot:lingbot:g05 ;;
         franka) echo molmoact2 ;;
     esac
 }
 
 # GPU memory per server in MiB (measured steady state + ~0.5 GB CUDA context), used by start.sh to
-# place models. so101 needs ~81 GB, yam ~71 GB.
+# place models. so101 needs ~76 GB, yam ~71 GB.
 model_mem_mib() {  # model_mem_mib <robot> <family>
     case "$1/$2" in
         */molmoact2) echo 13300 ;;
@@ -76,7 +73,6 @@ model_mem_mib() {  # model_mem_mib <robot> <family>
         so101/g05)   echo 18000 ;;
         */g05)       echo 19000 ;;
         */lingbot)   echo 14000 ;;
-        */sam3)      echo 4500 ;;
         *)           echo 16000 ;;
     esac
 }
