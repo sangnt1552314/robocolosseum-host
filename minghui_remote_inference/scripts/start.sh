@@ -19,7 +19,7 @@
 #   --dry-run       print the GPU/port plan and exit
 #
 # Default models: so101 molmoact2:pi05:groot:g05:lingbot:sam3 (ports 9101-9106),
-#                 yam   molmoact2:pi05:groot:lingbot:g05      (ports 9111-9115)
+#                 yam   molmoact2:pi05:groot:lingbot:g05:sam3 (ports 9111-9116)
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 cd "$HOST_ROOT"

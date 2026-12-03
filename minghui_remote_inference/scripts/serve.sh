@@ -43,7 +43,14 @@ export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 PYTHONNOUSERSI
 {
     echo "Starting $FAMILY/$ROBOT at $(date) on $(hostname), GPU ${CUDA_VISIBLE_DEVICES:-all}"
     if [ "$FAMILY" = sam3 ]; then
-        exec "$ENV/bin/python" -m sam3_server --host 127.0.0.1 --port "$PORT" --checkpoint "$SAM3_CKPT"
+        # gzip the replies: a /segment reply is ~80 MB of base64 masks (200 x 1 byte/pixel) but
+        # ~0.2 MB gzipped, which matters over Tailscale. Clients that send Accept-Encoding: gzip
+        # (requests, httpx, aiohttp by default) decode it transparently; others get it raw.
+        exec "$ENV/bin/python" -c '
+from starlette.middleware.gzip import GZipMiddleware
+import sam3_server.server as s
+s.app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+s.main()' --host 127.0.0.1 --port "$PORT" --checkpoint "$SAM3_CKPT"
     else
         exec "$ENV/bin/python" "$INFER_DIR/colosseum_server.py" --robot "$ROBOT" --config "$CONFIG" --port "$PORT"
     fi

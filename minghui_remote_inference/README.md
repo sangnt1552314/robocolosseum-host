@@ -64,7 +64,7 @@ CUDA_VISIBLE_DEVICES=4 bash minghui_remote_inference/scripts/serve.sh pi05 so101
 | Robot | Models, in port order | Ports |
 |---|---|---|
 | so101 | molmoact2, pi05, groot, g05, lingbot, sam3 | 9101–9106 |
-| yam | molmoact2, pi05, groot, lingbot, g05 | 9111–9115 |
+| yam | molmoact2, pi05, groot, lingbot, g05, sam3 | 9111–9116 |
 
 The hostnames and ports are the same as on NSCC and Hopper.
 
@@ -99,7 +99,7 @@ for i in 1 2 3 4 5; do python3 policy_server_relay.py --remote http://colosseum-
 Endpoints, Hugging Face revisions, `max_horizon` and `adapter` are in the NSCC
 [README](../nscc_pbs_remote_inference/README.md#2-connect-the-policy-server-machine) and
 [DETAILS.md](../nscc_pbs_remote_inference/DETAILS.md#models). For so101 CaP-X, set
-`capx.sam3_url: http://colosseum-so101:9106`.
+`capx.sam3_url: http://colosseum-so101:9106`; for yam, `http://colosseum-yam:9116`. Each robot has its own SAM3, so both can run CaP-X at once. SAM3 replies are gzipped (~80 MB raw, ~0.3 MB gzipped per `/segment`).
 
 **Diagnostics.** Each `/act` log line shows `upload` (request arriving over the network),
 `infer` (the model), and `move`: the largest joint change from the current state in the chunk,
@@ -120,7 +120,7 @@ every model called at once. These are `/act` round trips at 480×640 with no oth
 | g05 (30×6) | 1.45 s | lingbot (30×14) | 0.23 s |
 | lingbot (50×6) | 0.23 s | g05 (32×14) | 1.39 s |
 
-All 11 servers are ready ~3 min after start.
+All 12 servers are ready ~3 min after start.
 
 ## Differences from NSCC
 

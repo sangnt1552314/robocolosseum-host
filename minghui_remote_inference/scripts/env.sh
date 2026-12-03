@@ -60,13 +60,13 @@ base_port() {  # base_port <robot>
 default_models() {  # default_models <robot>
     case "$1" in
         so101)  echo molmoact2:pi05:groot:g05:lingbot:sam3 ;;
-        yam)    echo molmoact2:pi05:groot:lingbot:g05 ;;
+        yam)    echo molmoact2:pi05:groot:lingbot:g05:sam3 ;;
         franka) echo molmoact2 ;;
     esac
 }
 
 # GPU memory per server in MiB (measured steady state + ~0.5 GB CUDA context), used by start.sh to
-# place models. so101 needs ~81 GB, yam ~71 GB.
+# place models. so101 needs ~81 GB, yam ~76 GB.
 model_mem_mib() {  # model_mem_mib <robot> <family>
     case "$1/$2" in
         */molmoact2) echo 13300 ;;
