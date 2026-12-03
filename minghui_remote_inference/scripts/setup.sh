@@ -3,7 +3,7 @@
 # Everything goes under /home/minghui/tansang (see env.sh). Envs are conda prefixes made with
 # /home/minghui/miniconda3; packages are installed with uv (from the `tools` env) for speed.
 #
-#   bash minghui_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|models|tailscale|check ...]
+#   bash minghui_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|models|tailscale|check ...]
 #
 #   tools      conda env with uv + hf CLI
 #   repos      GalaxeaVLA @ 89f2322 and lingbot-vla-v2 @ be969b8 -> $PROJECTS_ROOT
@@ -11,6 +11,7 @@
 #   pi05       LeRobot b6ec006 + the patch shipped with hqfang/pi05-so100_101 (needs `models` first)
 #   lingbot    lingbot-vla-v2 env (its tools/create_train_env.sh recipe, as a prefix env)
 #   g05        GalaxeaVLA env from its uv.lock
+#   sam3       SAM3 server for CaP-X LLMs + sam3.pt (accepting Meta's SAM License)
 #   models     pinned checkpoints -> $HF_HUB_CACHE and $G05_ASSETS. Private/gated repos need
 #              HF_TOKEN (env var or minghui_remote_inference/.env); without it they are skipped.
 #   tailscale  tailscale + tailscaled binaries -> $TOOLS_ROOT/tailscale
@@ -24,6 +25,7 @@ LINGBOT_SHA=be969b8fd117fb70550c5d4bf4bc328211b5b1b6
 G05_SHA=89f2322b4ad016e192437adc1a2c253b05bab246
 G05_REV=e312be81e90c56a55bcb26b57429bd39a335b449
 TAILSCALE_VERSION=1.104.5
+SAM3_SERVER_SHA=300234cfa353ff00df950dc31ef41eadff747c58   # RoboColosseum/robocolosseum-policy-server
 FLASH_ATTN_WHEEL=https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3/flash_attn-2.8.3+cu12torch2.8cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
 
 CONDA="$CONDA_ROOT/bin/conda"
@@ -122,6 +124,22 @@ step_g05() {
     "$G05_ENV/bin/python" -c "import torch, g05; print('torch', torch.__version__, torch.cuda.is_available())"
 }
 
+step_sam3() {
+    mkenv "$SAM3_ENV" 3.10
+    upip "$SAM3_ENV" --torch-backend cu128 \
+        "inspect-robots-sam3-server @ git+https://github.com/RoboColosseum/robocolosseum-policy-server.git@$SAM3_SERVER_SHA#subdirectory=servers/sam3"
+    mkdir -p "$(dirname "$SAM3_CKPT")"
+    # sam3_server.modelscope_download gets 403 from the ModelScope API here; the file URL works with curl
+    # (resumable). Alternative with an approved HF token: hf download facebook/sam3 sam3.pt.
+    if [ ! -s "$SAM3_CKPT" ]; then
+        curl -fL -C - --retry 5 -o "$SAM3_CKPT.part" \
+            "https://modelscope.cn/models/facebook/sam3/resolve/master/sam3.pt"
+        mv "$SAM3_CKPT.part" "$SAM3_CKPT"
+    fi
+    [ -s "$SAM3_CKPT" ] || { echo "ERROR: $SAM3_CKPT is missing or empty after the download" >&2; exit 1; }
+    "$SAM3_ENV/bin/python" -c "import torch, sam3, sam3_server.server; print('sam3_server ok, torch', torch.__version__)"
+}
+
 step_models() {
     load_hf_token
     export HF_XET_HIGH_PERFORMANCE=1
@@ -166,7 +184,7 @@ step_tailscale() {
 step_check() {
     local missing=0 path
     for path in "$LEROBOT_ENV/bin/python" "$PI05_ENV/bin/python" "$LINGBOT_ENV/bin/python" "$G05_ENV/bin/python" \
-                "$TOOLS_ROOT/tailscale/tailscaled"; do
+                "$SAM3_ENV/bin/python" "$SAM3_CKPT" "$TOOLS_ROOT/tailscale/tailscaled"; do
         [ -e "$path" ] || { echo "MISSING $path"; missing=$((missing + 1)); }
     done
     while read -r path; do
@@ -180,7 +198,7 @@ step_check() {
 STEPS=("$@")
 [ ${#STEPS[@]} -gt 0 ] || STEPS=(all)
 if [ "${STEPS[0]}" = all ]; then
-    STEPS=(tools repos models lerobot pi05 lingbot g05 tailscale check)
+    STEPS=(tools repos models lerobot pi05 lingbot g05 sam3 tailscale check)
 fi
 for s in "${STEPS[@]}"; do
     echo "==================== setup: $s ===================="

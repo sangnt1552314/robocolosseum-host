@@ -18,8 +18,8 @@
 #   --no-tunnel     serve on 127.0.0.1 only (no Tailscale)
 #   --dry-run       print the GPU/port plan and exit
 #
-# Default models: so101 molmoact2:pi05:groot:g05:lingbot (ports 9101-9105),
-#                 yam   molmoact2:pi05:groot:lingbot:g05 (ports 9111-9115)
+# Default models: so101 molmoact2:pi05:groot:g05:lingbot:sam3 (ports 9101-9106),
+#                 yam   molmoact2:pi05:groot:lingbot:g05      (ports 9111-9115)
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 cd "$HOST_ROOT"
@@ -146,6 +146,7 @@ echo "Logs: $LOG_ROOT/<robot>/<model>/{stdout,stderr}.$RUN_ID.log"
 OK=0
 for i in "${!PIDS[@]}"; do
     name=${NAMES[$i]} port=${PORTS[$i]} health=/healthz
+    [ "${name#*/}" != sam3 ] || health=/openapi.json   # sam3_server (FastAPI) has no /healthz
     until curl -sf -m 2 "http://127.0.0.1:$port$health" > /dev/null; do
         if ! kill -0 "${PIDS[$i]}" 2> /dev/null; then
             echo "FAILED $name on port $port: see $LOG_ROOT/$name/stderr.$RUN_ID.log" >&2

@@ -11,9 +11,9 @@ Everything lives under `/home/minghui/tansang`:
 | What | Where |
 |---|---|
 | Code | `robocolosseum-host/minghui_remote_inference/` |
-| Conda envs (prefixes, built with `/home/minghui/miniconda3`) | `envs/{lerobot-v0.6.1,colosseum-pi05,lingbot-vla-v2,g05,tools}` |
+| Conda envs (prefixes, built with `/home/minghui/miniconda3`) | `envs/{lerobot-v0.6.1,colosseum-pi05,lingbot-vla-v2,g05,sam3,tools}` |
 | Upstream source | `projects/{GalaxeaVLA,lingbot-vla-v2,lerobot-pi05-so101}` |
-| Checkpoints | `cache/hf/hub`, `cache/G05-e312be81` |
+| Checkpoints | `cache/hf/hub`, `cache/G05-e312be81`, `cache/modelscope` |
 | Tailscale binaries | `tools/tailscale` |
 | Logs | `logs/minghui_remote_inference/<robot>/<model>/{stdout,stderr}.<run>.log` |
 
@@ -63,7 +63,7 @@ CUDA_VISIBLE_DEVICES=4 bash minghui_remote_inference/scripts/serve.sh pi05 so101
 
 | Robot | Models, in port order | Ports |
 |---|---|---|
-| so101 | molmoact2, pi05, groot, g05, lingbot | 9101–9105 |
+| so101 | molmoact2, pi05, groot, g05, lingbot, sam3 | 9101–9106 |
 | yam | molmoact2, pi05, groot, lingbot, g05 | 9111–9115 |
 
 The hostnames and ports are the same as on NSCC and Hopper.
@@ -72,8 +72,8 @@ Check the servers locally with `python3 minghui_remote_inference/scripts/smoke_t
 (or `yam 9111-9115`). It sends random 480×640 requests and prints the chunk shape and latency.
 
 **Memory.** Each robot needs ~70–80 GB in total, about 30–43 GB per GPU when split over 2 GPUs.
-With only 2 GPUs (`--gpus 4,5`), each robot gets one GPU; that is tight for so101 (~76 GB), so use
-`--shared` there, which fits both robots in ~147 GB of the 160 GB. If another process takes memory on
+With only 2 GPUs (`--gpus 4,5`), each robot gets one GPU; that is tight for so101 (~81 GB), so use
+`--shared` there, which fits both robots in ~152 GB of the 160 GB. If another process takes memory on
 those GPUs, start one robot only, or drop a model (`so101=molmoact2:pi05:groot`).
 
 ## 2. Connect the Policy Server machine
@@ -98,7 +98,8 @@ for i in 1 2 3 4 5; do python3 policy_server_relay.py --remote http://colosseum-
 
 Endpoints, Hugging Face revisions, `max_horizon` and `adapter` are in the NSCC
 [README](../nscc_pbs_remote_inference/README.md#2-connect-the-policy-server-machine) and
-[DETAILS.md](../nscc_pbs_remote_inference/DETAILS.md#models).
+[DETAILS.md](../nscc_pbs_remote_inference/DETAILS.md#models). For so101 CaP-X, set
+`capx.sam3_url: http://colosseum-so101:9106`.
 
 **Diagnostics.** Each `/act` log line shows `upload` (request arriving over the network),
 `infer` (the model), and `move`: the largest joint change from the current state in the chunk,
@@ -109,7 +110,7 @@ grippers excluded. A `move` near 0 means the robot will barely move. Start with
 ## Measured on these H100s
 
 Both robots ran together on GPUs 4 and 5, using 71 and 74 GB of 80 GB at idle, and 73 and 75 GB with
-every model called at once. That run also served SAM3 for so101 (~4.5 GB), which is no longer deployed. These are `/act` round trips at 480×640 with no other load:
+every model called at once. These are `/act` round trips at 480×640 with no other load:
 
 | so101 | `/act` | yam | `/act` |
 |---|---|---|---|
@@ -119,7 +120,7 @@ every model called at once. That run also served SAM3 for so101 (~4.5 GB), which
 | g05 (30×6) | 1.45 s | lingbot (30×14) | 0.23 s |
 | lingbot (50×6) | 0.23 s | g05 (32×14) | 1.39 s |
 
-All servers are ready ~3 min after start.
+All 11 servers are ready ~3 min after start.
 
 ## Differences from NSCC
 
@@ -129,3 +130,4 @@ All servers are ready ~3 min after start.
 | GPUs | 5 H200 per robot, one model per GPU | 4 H100, 2 per robot, placed by memory |
 | Envs | uv venvs from the training repo | conda prefixes in `envs/` (`scripts/setup.sh`) |
 | lingbot env | training venv | upstream `create_train_env.sh` recipe, without mlflow |
+| SAM3 weights | copied in by hand | downloaded from ModelScope with curl |
