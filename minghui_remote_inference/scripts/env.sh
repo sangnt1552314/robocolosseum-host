@@ -41,6 +41,8 @@ export QWEN_REPO="Qwen/Qwen4-35B-A3B-FP8"
 export QWEN_REV=96ea0a8503cae69ab63ba4710bce595e50d2998e
 export QWEN_SERVED_NAME="qwen4-35b-a3b"
 export QWEN_PORT="${QWEN_PORT:-9150}"
+export QWEN_GPU_MEM="${QWEN_GPU_MEM:-0.65}"   # vLLM --gpu-memory-utilization: ~52 GB, 4 stations at 64k
+export QWEN_MAX_SEQS="${QWEN_MAX_SEQS:-16}"    # vLLM --max-num-seqs: requests running at once
 # No vLLM release supports qwen4_moe yet (v0.35.0 lacks it and the qwen4 parsers): pin the nightly commit.
 export QWEN_VLLM_SHA=e375d68183e870ae454554df4683c7ed0faaa8fe   # vllm 0.35.0rc1.dev600+ge375d6818
 export SAM3_CKPT="$MODELSCOPE_CACHE/models/facebook/sam3/sam3.pt"

@@ -14,6 +14,11 @@
 #   --gpus N      GPU to use (default: the first GPU with no processes and <1 GB used)
 #   --no-spec     turn off MTP speculative decoding (on by default, as in the vLLM recipe)
 #   --dry-run     print the vllm serve command and exit
+# QWEN_GPU_MEM (default 0.65, env.sh): the share of the GPU vLLM takes (~52 GB: 37 GB weights, ~10 GB
+# KV cache = ~320k tokens, enough for 4 stations at the full 64k context). QWEN_MAX_SEQS (default
+# 16): requests run at once; Qwen4 keeps one recurrent-state block per running request, and vLLM's
+# default (1024) does not fit 0.65. For ~8 stations use QWEN_GPU_MEM=0.90. Prefill runs in 16k-token
+# chunks (vLLM default 8k): ~20% faster turns with 4 stations at once.
 # Extra vllm serve flags can be appended with QWEN_EXTRA_ARGS="...".
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
@@ -25,7 +30,7 @@ while [ $# -gt 0 ]; do
         --gpus) GPU_ARG=${2:?--gpus needs a GPU index, e.g. 0}; shift 2 ;;
         --no-spec) SPEC=0; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
-        -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
         *) echo "ERROR: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -60,7 +65,9 @@ CMD=("$QWEN_ENV/bin/vllm" serve "$QWEN_REPO" --revision "$QWEN_REV"
      --host 127.0.0.1 --port "$PORT"
      --trust-remote-code
      --max-model-len 65536
-     --gpu-memory-utilization 0.90
+     --gpu-memory-utilization "$QWEN_GPU_MEM"
+     --max-num-seqs "$QWEN_MAX_SEQS"
+     --max-num-batched-tokens 16384
      --enable-prefix-caching
      --enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4
      --limit-mm-per-prompt '{"image": 8, "video": 0}')

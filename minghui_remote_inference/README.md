@@ -142,7 +142,8 @@ python3 minghui_remote_inference/scripts/llm_test.py          # tool calls, effo
 | vLLM | nightly `0.35.0rc1.dev600+ge375d6818`: no release supports `qwen4_moe` yet (v0.35.0 lacks it and the parsers) |
 | Parsers | `--enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4` |
 | Limits | `--max-model-len 65536`, at most 8 images and no video per prompt |
-| GPU | ~72 GB of 80 GB (`--gpu-memory-utilization 0.90`), ready ~4 min after a cold start, ~2 min warm |
+| Sized for 4 stations | `--gpu-memory-utilization 0.65` (`QWEN_GPU_MEM`), `--max-num-seqs 16` (`QWEN_MAX_SEQS`), `--max-num-batched-tokens 16384` |
+| GPU | ~51 GB of 80 GB: 37 GB weights, ~10 GB KV cache (~320k tokens = 4 requests at the full 64k). Ready ~4 min after a cold start, ~1.5 min warm. `QWEN_GPU_MEM=0.90` (~74 GB) fits ~8 stations |
 
 **Reasoning effort.** vLLM passes the request's top-level `reasoning_effort` to the Qwen4 chat
 template: the system line reads `Reasoning effort is set to low.` (`high` when the field is absent,
@@ -157,8 +158,18 @@ the tool call.
 | low | 79, 317, 0, 0, 0 | 0.3–1.3 s | 0.05 s |
 | high | 1152, 500, 1059, 468, 300 | 0.9–3.5 s | 0.05 s |
 
-A 28k-token conversation (40 earlier tool turns + 6 images) takes 0.7–1.1 s at `low`. At `low`, the
-model sometimes skips thinking and writes a call as plain text (`move_joints({...})` in `content`,
+A 28k-token conversation (40 earlier tool turns + 6 images) takes 0.7–1.1 s at `low`.
+
+**4 stations at once** (different ~22k-token conversations, 6 images, `low`): the first turn of each
+takes 2.8–5.9 s (nothing cached), and the following turns, which reuse each station's cached history,
+0.4–2.9 s, 1.3 s on average. 8 stations at once: ~5–6 s per cold turn.
+
+**Network.** This server is in Helsinki; the rigs are in Singapore. The tailnet path to the YAM
+laptop is direct (not relayed) but has a ~330 ms round trip, and the VLA `/act` logs show uploads
+of 5–10 s for one request's images over it, several times the inference time. The LLM requests
+carry 6 PNG images and the whole conversation each turn, so expect the same.
+
+At `low`, the model sometimes skips thinking and writes a call as plain text (`move_joints({...})` in `content`,
 no `tool_calls`): 2 in 60 samples. The raw output has no `<tool_call>` block, so this is the
 model, not the parser.
 
