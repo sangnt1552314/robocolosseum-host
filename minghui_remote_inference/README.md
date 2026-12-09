@@ -126,14 +126,33 @@ All 12 servers are ready ~3 min after start.
 
 `Qwen/Qwen4-35B-A3B-FP8` (official FP8, revision `96ea0a85`) is served with vLLM as an
 OpenAI-compatible Chat Completions endpoint for the Policy Server's LLM agent. It is one server for
-both robots, on one whole H100, separate from `start.sh`:
+both robots, on one whole H100, separate from `start.sh`. Setup is done once:
+`bash minghui_remote_inference/scripts/setup.sh qwen` (env `envs/vllm-qwen4` + the 57 GB model).
+
+**Start** (from `/home/minghui/tansang/robocolosseum-host`, in tmux session `qwen-llm`):
 
 ```bash
-bash minghui_remote_inference/scripts/setup.sh qwen           # env (envs/vllm-qwen4) + 57 GB model
-tmux new -s qwen-llm
-bash minghui_remote_inference/scripts/start_llm.sh            # first free GPU, or --gpus 0
-python3 minghui_remote_inference/scripts/llm_test.py          # tool calls, effort, tool results
+nvidia-smi                                          # pick a GPU with no processes
+tmux new -s qwen-llm                                # or: tmux attach -t qwen-llm, if it exists
+bash minghui_remote_inference/scripts/start_llm.sh --gpus 0     # leave out --gpus: first free GPU
+# Ctrl-b d to detach; it keeps running. Ready after ~1.5-4 min: "READY qwen on 127.0.0.1:9150"
 ```
+
+**Check:**
+
+```bash
+curl -s http://127.0.0.1:9150/v1/models                         # on this server: lists qwen4-35b-a3b
+curl -s http://colosseum-yam:9150/v1/models                     # from the laptop (Tailscale nodes up)
+python3 minghui_remote_inference/scripts/llm_test.py            # tool calls, effort, tool results
+tail -f /home/minghui/tansang/logs/minghui_remote_inference/llm/qwen/stderr.*.log   # vLLM log
+```
+
+**Stop:** `tmux attach -t qwen-llm`, then Ctrl-C (it stops vLLM and frees the GPU), then `exit`.
+If the tmux session is already gone: `pkill -f 'vllm-qwen4/bin/vllm serve'`.
+
+**Restart** (e.g. after changing settings): Ctrl-C in `qwen-llm`, then run `start_llm.sh` again.
+More stations: `QWEN_GPU_MEM=0.90 bash minghui_remote_inference/scripts/start_llm.sh --gpus 0`
+(~74 GB, up to ~8 stations). The laptop needs `start.sh`'s Tailscale nodes up to reach port 9150.
 
 | | |
 |---|---|
