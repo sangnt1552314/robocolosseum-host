@@ -20,6 +20,7 @@ export PI05_ENV="$ENVS_ROOT/colosseum-pi05"       # LeRobot b6ec006 + hqfang/pi0
 export LINGBOT_ENV="$ENVS_ROOT/lingbot-vla-v2"    # projects/lingbot-vla-v2 @ be969b8
 export G05_ENV="$ENVS_ROOT/g05"                   # projects/GalaxeaVLA @ 89f2322 (uv.lock)
 export SAM3_ENV="$ENVS_ROOT/sam3"                 # SAM3 segmentation server for CaP-X LLMs
+export QWEN_ENV="$ENVS_ROOT/vllm-qwen4"           # vLLM (nightly @ QWEN_VLLM_SHA) for the LLM agent
 
 export PATH="$TOOLS_ENV/bin:$PATH"
 # Ignore ~/.local/lib/python3.*: it has huggingface_hub 2.x (from the user-wide hf CLI), which
@@ -34,6 +35,14 @@ export CONDA_PKGS_DIRS="$TANSANG_ROOT/cache/conda-pkgs"
 export HF_HOME="$TANSANG_ROOT/cache/hf"
 export HF_HUB_CACHE="$HF_HOME/hub"
 export MODELSCOPE_CACHE="$TANSANG_ROOT/cache/modelscope"
+# LLM agent endpoint (scripts/start_llm.sh): OpenAI-compatible vLLM server, outside the VLA port ranges
+# (9101-9130 here, 9201-9230 for the laptop relays) and never 9107.
+export QWEN_REPO="Qwen/Qwen4-35B-A3B-FP8"
+export QWEN_REV=96ea0a8503cae69ab63ba4710bce595e50d2998e
+export QWEN_SERVED_NAME="qwen4-35b-a3b"
+export QWEN_PORT="${QWEN_PORT:-9150}"
+# No vLLM release supports qwen4_moe yet (v0.35.0 lacks it and the qwen4 parsers): pin the nightly commit.
+export QWEN_VLLM_SHA=e375d68183e870ae454554df4683c7ed0faaa8fe   # vllm 0.35.0rc1.dev600+ge375d6818
 export SAM3_CKPT="$MODELSCOPE_CACHE/models/facebook/sam3/sam3.pt"
 export TMPDIR="$TANSANG_ROOT/tmp"
 export TMP="$TMPDIR" TEMP="$TMPDIR"

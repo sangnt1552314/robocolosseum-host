@@ -29,7 +29,7 @@ bash minghui_remote_inference/scripts/setup.sh all     # envs, checkpoints, Tail
 bash minghui_remote_inference/scripts/setup.sh check   # lists anything still missing
 ```
 
-Steps can be rerun one at a time (`setup.sh models`, `setup.sh lingbot`, ...). `models` skips the
+Steps can be rerun one at a time (`setup.sh models`, `setup.sh lingbot`, `setup.sh qwen`, ...). `models` skips the
 private and gated repos when `HF_TOKEN` is unset. Those are `RoboColosseum/LingBot-MolmoAct2-So101`,
 `RoboColosseum/G05-MolmoAct2-YAM`, `google/paligemma-3b-pt-224` and `OpenGalaxea/G05`. Accept the
 two gates on huggingface.co with the token's account first.
@@ -121,6 +121,46 @@ every model called at once. These are `/act` round trips at 480×640 with no oth
 | lingbot (50×6) | 0.23 s | g05 (32×14) | 1.39 s |
 
 All 12 servers are ready ~3 min after start.
+
+## LLM agent: Qwen4-35B-A3B
+
+`Qwen/Qwen4-35B-A3B-FP8` (official FP8, revision `96ea0a85`) is served with vLLM as an
+OpenAI-compatible Chat Completions endpoint for the Policy Server's LLM agent. It is one server for
+both robots, on one whole H100, separate from `start.sh`:
+
+```bash
+bash minghui_remote_inference/scripts/setup.sh qwen           # env (envs/vllm-qwen4) + 57 GB model
+tmux new -s qwen-llm
+bash minghui_remote_inference/scripts/start_llm.sh            # first free GPU, or --gpus 0
+python3 minghui_remote_inference/scripts/llm_test.py          # tool calls, effort, tool results
+```
+
+| | |
+|---|---|
+| Endpoint | `127.0.0.1:9150` (`QWEN_PORT`), no API key. While `start.sh`'s Tailscale nodes are up: `http://colosseum-so101:9150/v1` and `http://colosseum-yam:9150/v1` |
+| Model name | `qwen4-35b-a3b` |
+| vLLM | nightly `0.35.0rc1.dev600+ge375d6818`: no release supports `qwen4_moe` yet (v0.35.0 lacks it and the parsers) |
+| Parsers | `--enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4` |
+| Limits | `--max-model-len 65536`, at most 8 images and no video per prompt |
+| GPU | ~72 GB of 80 GB (`--gpu-memory-utilization 0.90`), ready ~4 min after a cold start, ~2 min warm |
+
+**Reasoning effort.** vLLM passes the request's top-level `reasoning_effort` to the Qwen4 chat
+template: the system line reads `Reasoning effort is set to low.` (`high` when the field is absent,
+the model's default; `none` gives `off`). No server-side default is set. Clients send no
+`max_tokens`: generation may then use the rest of the 64k context, so long thinking does not cut off
+the tool call.
+
+**Measured** (one request at a time; system prompt + 3 PNG images at 480×640, 2 tools, ~1.5k prompt tokens):
+
+| effort | reasoning tokens (5 runs) | latency | first token (streamed) |
+|---|---|---|---|
+| low | 79, 317, 0, 0, 0 | 0.3–1.3 s | 0.05 s |
+| high | 1152, 500, 1059, 468, 300 | 0.9–3.5 s | 0.05 s |
+
+A 28k-token conversation (40 earlier tool turns + 6 images) takes 0.7–1.1 s at `low`. At `low`, the
+model sometimes skips thinking and writes a call as plain text (`move_joints({...})` in `content`,
+no `tool_calls`): 2 in 60 samples. The raw output has no `<tool_call>` block, so this is the
+model, not the parser.
 
 ## Differences from NSCC
 

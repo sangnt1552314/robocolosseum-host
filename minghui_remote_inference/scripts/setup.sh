@@ -3,7 +3,7 @@
 # Everything goes under /home/minghui/tansang (see env.sh). Envs are conda prefixes made with
 # /home/minghui/miniconda3; packages are installed with uv (from the `tools` env) for speed.
 #
-#   bash minghui_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|models|tailscale|check ...]
+#   bash minghui_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|qwen|models|tailscale|check ...]
 #
 #   tools      conda env with uv + hf CLI
 #   repos      GalaxeaVLA @ 89f2322 and lingbot-vla-v2 @ be969b8 -> $PROJECTS_ROOT
@@ -12,6 +12,7 @@
 #   lingbot    lingbot-vla-v2 env (its tools/create_train_env.sh recipe, as a prefix env)
 #   g05        GalaxeaVLA env from its uv.lock
 #   sam3       SAM3 server for CaP-X LLMs + sam3.pt (accepting Meta's SAM License)
+#   qwen       vLLM env for the LLM agent (scripts/start_llm.sh) + $QWEN_REPO @ $QWEN_REV
 #   models     pinned checkpoints -> $HF_HUB_CACHE and $G05_ASSETS. Private/gated repos need
 #              HF_TOKEN (env var or minghui_remote_inference/.env); without it they are skipped.
 #   tailscale  tailscale + tailscaled binaries -> $TOOLS_ROOT/tailscale
@@ -140,6 +141,20 @@ step_sam3() {
     "$SAM3_ENV/bin/python" -c "import torch, sam3, sam3_server.server; print('sam3_server ok, torch', torch.__version__)"
 }
 
+step_qwen() {
+    mkenv "$QWEN_ENV" 3.12
+    # The per-commit wheel index keeps the nightly reproducible; torch etc. come from PyPI.
+    upip "$QWEN_ENV" --torch-backend auto \
+        --extra-index-url "https://wheels.vllm.ai/$QWEN_VLLM_SHA" "vllm==0.35.0rc1.dev600+ge375d6818" tiktoken
+    load_hf_token
+    HF_XET_HIGH_PERFORMANCE=1 "$TOOLS_ENV/bin/hf" download "$QWEN_REPO" --revision "$QWEN_REV" > /dev/null
+    echo "ok $QWEN_REPO @ $QWEN_REV ($(du -shL "$HF_HUB_CACHE/models--${QWEN_REPO//\//--}/snapshots/$QWEN_REV" | cut -f1))"
+    "$QWEN_ENV/bin/python" -c "import torch, vllm, transformers; \
+from vllm.reasoning import ReasoningParserManager; from vllm.tool_parsers import ToolParserManager; \
+ReasoningParserManager.get_reasoning_parser('qwen4'); ToolParserManager.get_tool_parser('qwen4'); \
+print('vllm', vllm.__version__, 'transformers', transformers.__version__, 'torch', torch.__version__, torch.cuda.is_available())"
+}
+
 step_models() {
     load_hf_token
     export HF_XET_HIGH_PERFORMANCE=1
@@ -184,7 +199,8 @@ step_tailscale() {
 step_check() {
     local missing=0 path
     for path in "$LEROBOT_ENV/bin/python" "$PI05_ENV/bin/python" "$LINGBOT_ENV/bin/python" "$G05_ENV/bin/python" \
-                "$SAM3_ENV/bin/python" "$SAM3_CKPT" "$TOOLS_ROOT/tailscale/tailscaled"; do
+                "$SAM3_ENV/bin/python" "$SAM3_CKPT" "$TOOLS_ROOT/tailscale/tailscaled" \
+                "$QWEN_ENV/bin/vllm" "$HF_HUB_CACHE/models--${QWEN_REPO//\//--}/snapshots/$QWEN_REV/config.json"; do
         [ -e "$path" ] || { echo "MISSING $path"; missing=$((missing + 1)); }
     done
     while read -r path; do
@@ -198,7 +214,7 @@ step_check() {
 STEPS=("$@")
 [ ${#STEPS[@]} -gt 0 ] || STEPS=(all)
 if [ "${STEPS[0]}" = all ]; then
-    STEPS=(tools repos models lerobot pi05 lingbot g05 sam3 tailscale check)
+    STEPS=(tools repos models lerobot pi05 lingbot g05 sam3 qwen tailscale check)
 fi
 for s in "${STEPS[@]}"; do
     echo "==================== setup: $s ===================="
