@@ -145,11 +145,12 @@ step_qwen() {
     mkenv "$QWEN_ENV" 3.12
     # The per-commit wheel index keeps the nightly reproducible; torch etc. come from PyPI.
     upip "$QWEN_ENV" --torch-backend auto \
-        --extra-index-url "https://wheels.vllm.ai/$QWEN_VLLM_SHA" "vllm==0.35.0rc1.dev600+ge375d6818" tiktoken
+        --extra-index-url "https://wheels.vllm.ai/$QWEN_VLLM_SHA" "vllm==0.35.0rc1.dev600+ge375d6818" tiktoken \
+        pillow-jxl-plugin zstandard   # for scripts/llm_logger.py
     load_hf_token
     HF_XET_HIGH_PERFORMANCE=1 "$TOOLS_ENV/bin/hf" download "$QWEN_REPO" --revision "$QWEN_REV" > /dev/null
     echo "ok $QWEN_REPO @ $QWEN_REV ($(du -shL "$HF_HUB_CACHE/models--${QWEN_REPO//\//--}/snapshots/$QWEN_REV" | cut -f1))"
-    "$QWEN_ENV/bin/python" -c "import torch, vllm, transformers; \
+    "$QWEN_ENV/bin/python" -c "import torch, vllm, transformers, pillow_jxl, zstandard; \
 from vllm.reasoning import ReasoningParserManager; from vllm.tool_parsers import ToolParserManager; \
 ReasoningParserManager.get_reasoning_parser('qwen4'); ToolParserManager.get_tool_parser('qwen4'); \
 print('vllm', vllm.__version__, 'transformers', transformers.__version__, 'torch', torch.__version__, torch.cuda.is_available())"

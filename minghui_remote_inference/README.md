@@ -164,6 +164,33 @@ GPU), then `exit`. If the tmux session is already gone: `pkill -f 'vllm serve.*-
 **Restart** (e.g. after changing settings): Ctrl-C in the session, then run the same start line again.
 More stations on one server: put `QWEN_GPU_MEM=0.90` in front (~74 GB, up to ~8 stations).
 
+**Recording (training data).** `start_llm.sh` puts `scripts/llm_logger.py` in front of vLLM: the
+logger takes the public port (9150/9151) and vLLM moves to port + 10000 (19150/19151). Clients see
+the same responses (it adds ~15 ms on a 3.5 MB request). Every chat call is saved under
+`logs/minghui_remote_inference/llm/qwen/data/<robot>/`:
+
+```
+<YYYY-MM-DD>/episodes/<episode>.jsonl[.zst]   one line per call; .zst once the episode is closed
+<YYYY-MM-DD>/index.jsonl                      one line per closed episode: turns, retries, task, last tool, done
+images/<sha[:2]>/<sha>.jxl                    each camera frame once, JPEG XL lossless (exact pixels Qwen saw)
+prompts/<sha>.json                            system prompts and tool schemas, once each
+```
+
+- A call line has the full request messages (images, system prompt and tools as `ref`s to the files
+  above), `new_from` (the first message that is new since the previous call), the settings
+  (`reasoning_effort`, ...), the reply (`reasoning`, `content`, `tool_calls`, `finish_reason`,
+  `usage`), the generated `token_ids` with their `logprobs`, the latency and the model revision.
+- Episodes: a call that continues an earlier call's conversation joins its episode; an identical
+  repeat is marked `retry_of_turn`. An episode idle for 30 min, or open when the server stops, is
+  closed: compressed with zstd and added to `index.jsonl`. Episodes cannot be told apart by station
+  (all calls arrive through Tailscale); match them to evals by robot and time.
+- Read a closed episode: `zstdcat <file>.jsonl.zst | head -c 2000`, or in Python with `zstandard`;
+  images open with Pillow after `import pillow_jxl`.
+- Size: ~190-290 KB per real frame, ~0.5 GB per hour per robot with 4 busy stations. The logger
+  stops saving images below 20 GB of free disk.
+- `start_llm.sh --no-log` serves without recording. Requests with the header `X-No-Record: 1` are
+  not recorded (`llm_test.py` sends it).
+
 | | |
 |---|---|
 | Endpoint | `127.0.0.1:9150` (yam) and `127.0.0.1:9151` (so101), set by `QWEN_PORT`; no API key |

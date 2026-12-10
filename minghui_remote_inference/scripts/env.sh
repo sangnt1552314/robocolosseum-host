@@ -43,6 +43,7 @@ export QWEN_SERVED_NAME="qwen4-35b-a3b"
 export QWEN_PORT="${QWEN_PORT:-9150}"
 export QWEN_GPU_MEM="${QWEN_GPU_MEM:-0.65}"   # vLLM --gpu-memory-utilization: ~52 GB, 4 stations at 64k
 export QWEN_MAX_SEQS="${QWEN_MAX_SEQS:-16}"    # vLLM --max-num-seqs: requests running at once
+export QWEN_DATA="${QWEN_DATA:-$LOG_ROOT/llm/qwen/data}"   # recorded calls (scripts/llm_logger.py)
 # No vLLM release supports qwen4_moe yet (v0.35.0 lacks it and the qwen4 parsers): pin the nightly commit.
 export QWEN_VLLM_SHA=e375d68183e870ae454554df4683c7ed0faaa8fe   # vllm 0.35.0rc1.dev600+ge375d6818
 export SAM3_CKPT="$MODELSCOPE_CACHE/models/facebook/sam3/sam3.pt"

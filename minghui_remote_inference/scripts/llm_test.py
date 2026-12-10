@@ -71,7 +71,8 @@ def user_turn(images, step):
 
 
 def post(url, body, timeout=300):
-    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    # X-No-Record: keep test calls out of the logger's training data (scripts/llm_logger.py).
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", "X-No-Record": "1"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read())
@@ -82,7 +83,7 @@ def post(url, body, timeout=300):
 def stream(url, body, timeout=300):
     """Return (time to first token of any kind, total time) for a streamed request."""
     body = {**body, "stream": True}
-    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", "X-No-Record": "1"})
     t0 = time.time()
     first = None
     with urllib.request.urlopen(req, timeout=timeout) as r:
