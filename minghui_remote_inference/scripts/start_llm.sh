@@ -34,7 +34,7 @@ while [ $# -gt 0 ]; do
         *) echo "ERROR: unknown argument $1" >&2; exit 2 ;;
     esac
 done
-export RUN_ID=${RUN_ID:-$(date +%Y%m%d-%H%M%S)}
+export RUN_ID=${RUN_ID:-$(date +%Y%m%d-%H%M%S)-$QWEN_PORT}   # port in the log names: one server per robot
 PORT=$QWEN_PORT
 SNAP="$HF_HUB_CACHE/models--${QWEN_REPO//\//--}/snapshots/$QWEN_REV"
 [ -x "$QWEN_ENV/bin/vllm" ] || { echo "ERROR: no vLLM at $QWEN_ENV (run scripts/setup.sh qwen)" >&2; exit 1; }
