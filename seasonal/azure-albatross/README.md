@@ -1,4 +1,4 @@
-# YAM ACT server (seasonal, Dec 2026)
+# azure-albatross: YAM ACT server (seasonal, Dec 2026)
 
 A short-lived setup, kept here while it is in use: a YAM policy served to up to 4 stations at once
 from Docker containers on one H100 of the Nebius host, with a session router that gives each
