@@ -15,9 +15,11 @@ response (reasoning, content, tool calls, finish reason, usage), and the generat
 their log-probabilities. The proxy asks vLLM for logprobs and strips them from the reply unless the
 client asked for them itself, so clients get the same response as without the proxy.
 
-Episodes: every call resends the whole conversation, so a call that extends an earlier call's
-messages plus that call's reply (compared on text and tool calls, ignoring images, which the agent
-drops from older turns) continues that episode; anything else starts a new one. An identical
+Episodes: every call resends the whole conversation, including the tool calls this server returned
+earlier, so a call whose history contains a tool call id from a recorded reply continues that
+reply's episode (the agent rewrites older turns, dropping their images and labels, so ids are the
+reliable link). Replies without tool calls fall back to matching the earlier messages' text.
+Anything else starts a new episode. An identical
 request (same images too) is recorded as a retry. An episode idle for --idle-close-min is closed:
 its file is compressed with zstd (long-range mode squeezes out the repeated history) and indexed.
 Logging runs after the reply is sent and never fails a request. Requests with the header
@@ -104,6 +106,7 @@ class Store:
         self.pool = ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"))
         self.lock = threading.Lock()
         self.cont = {}      # text chain hash of request+reply -> episode id
+        self.call_ids = {}  # tool call id of a recorded reply -> episode id
         self.exact = {}     # hash of the full request (images included) -> (episode id, turn)
         self.eps = {}       # episode id -> state
         self.img_pending = set()
@@ -184,11 +187,20 @@ class Store:
             ep, new_from = None, 0
             if retry_of:
                 ep = retry_of[0]
-            for k in range(len(ch) - 1, -1, -1):
-                if ch[k] in self.cont:
-                    ep = ep or self.cont[ch[k]]
+            # The latest assistant message holding a tool call id from a recorded reply.
+            for k in range(len(msgs) - 1, -1, -1):
+                ids = [c.get("id") for c in (msgs[k].get("tool_calls") or []) if msgs[k].get("role") == "assistant"]
+                hit = next((self.call_ids[i] for i in ids if i in self.call_ids), None)
+                if hit:
+                    ep = ep or hit
                     new_from = k + 1
                     break
+            else:
+                for k in range(len(ch) - 1, -1, -1):
+                    if ch[k] in self.cont:
+                        ep = ep or self.cont[ch[k]]
+                        new_from = k + 1
+                        break
             if ep is None or ep not in self.eps:
                 t = datetime.now(timezone.utc)
                 ep = f"e_{t:%Y%m%d_%H%M%S}_{secrets.token_hex(3)}"
@@ -235,6 +247,10 @@ class Store:
             nxt = chain(msgs + [reply])[-1]
             self.cont[nxt] = ep
             st["hashes"].append(("cont", nxt))
+            for c in msg.get("tool_calls") or []:
+                if c.get("id"):
+                    self.call_ids[c["id"]] = ep
+                    st["hashes"].append(("call", c["id"]))
             u = (resp or {}).get("usage") or {}
             st["prompt_tokens"] += u.get("prompt_tokens") or 0
             st["completion_tokens"] += u.get("completion_tokens") or 0
@@ -252,7 +268,7 @@ class Store:
             states = [self.eps.pop(e) for e in done]
             for s in states:
                 for kind, h in s["hashes"]:
-                    (self.cont if kind == "cont" else self.exact).pop(h, None)
+                    {"cont": self.cont, "exact": self.exact, "call": self.call_ids}[kind].pop(h, None)
         for s in states:
             self.finish(s)
 
