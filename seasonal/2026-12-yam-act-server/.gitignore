@@ -1,0 +1,9 @@
+# Local only: secrets, runtime state, logs, and anything naming the private image or model.
+.env
+run/
+logs/
+docs/
+sglang/
+serve_traced.py
+README.local.md
+__pycache__/
