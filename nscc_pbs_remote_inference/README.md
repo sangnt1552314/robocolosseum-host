@@ -11,12 +11,14 @@ Checkpoints are in `/data/projects/51001013/tansang/cache`, because scratch has 
 
 ```bash
 cd /scratch/users/nus/duanj1/tansang/projects/robocolosseum-host
-bash nscc_pbs_remote_inference/pbs/setup.sh all     # checkpoints, pi05 venv, Tailscale binaries, check
+bash nscc_pbs_remote_inference/pbs/setup.sh all     # checkpoints, pi05 venv, Tailscale binaries, praxis, check
 cp nscc_pbs_remote_inference/.env.example nscc_pbs_remote_inference/.env   # then set TS_AUTHKEY
 ```
 
 `.env` is git-ignored and needs a reusable + ephemeral Tailscale auth key. Jobs without
 `TUNNEL=tailscale` don't need it. Checkpoints must be downloaded first, because jobs run offline.
+The `praxis` step needs the `HF_TOKEN` account to have accepted the terms of the gated
+`runwayml/praxis-1-yam`, and `nvcc` from a CUDA 13 toolkit on `PATH` (`setup.sh praxis` alone reruns it).
 
 ## 1. Start the models
 
@@ -26,6 +28,7 @@ cp nscc_pbs_remote_inference/.env.example nscc_pbs_remote_inference/.env   # the
 ```bash
 qsub -v EMBODIMENT=so101,MODELS=molmoact2:pi05:groot:g05:lingbot,TUNNEL=tailscale nscc_pbs_remote_inference/pbs/cohost.pbs
 qsub -v EMBODIMENT=yam,MODELS=molmoact2:pi05:groot:lingbot:g05,TUNNEL=tailscale nscc_pbs_remote_inference/pbs/cohost.pbs
+qsub -v TUNNEL=tailscale nscc_pbs_remote_inference/pbs/praxis.pbs      # yam only: runwayml/praxis-1-yam on its own GPU, port 9116
 ```
 
 **Interactive job** (quick tests). It ends when your terminal closes, so use `tmux` for long runs:
@@ -60,6 +63,7 @@ tailscale status          # colosseum-so101 and colosseum-yam should be listed
 # relays: the Policy Server only accepts http://127.0.0.1:<port> endpoints
 for i in 1 2 3 4 5; do python3 policy_server_relay.py --remote http://colosseum-so101:910$i --port 920$i & done
 for i in 1 2 3 4 5; do python3 policy_server_relay.py --remote http://colosseum-yam:911$i   --port 921$i & done
+python3 policy_server_relay.py --remote http://colosseum-yam-praxis:9116 --port 9216 &   # praxis.pbs
 ```
 
 As on Hopper, yam listens on ports 9111-9115, so an so101 and a yam job on the same node don't collide.
@@ -73,6 +77,7 @@ Endpoints for the Policy Server config:
 | http://127.0.0.1:9203 | groot | http://127.0.0.1:9213 | groot |
 | http://127.0.0.1:9204 | g05 | http://127.0.0.1:9214 | lingbot |
 | http://127.0.0.1:9205 | lingbot | http://127.0.0.1:9215 | g05 |
+| | | http://127.0.0.1:9216 | praxis (`praxis.pbs`) |
 
 The Hugging Face url, revision, `max_horizon` and `adapter` for each entry are in
 [DETAILS.md](DETAILS.md#models). Leave `joint_frame` unset for so101.

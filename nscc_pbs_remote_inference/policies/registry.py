@@ -25,6 +25,7 @@ LOCAL_POLICY_REGISTRY: dict[str, str] = {
     "g05": "nscc_pbs_remote_inference.policies.g05:G05Adapter",
     "pi05": "nscc_pbs_remote_inference.policies.pi05:Pi05Adapter",  # LeRobot pi0.5 fine-tunes with saved processors (so101, yam)
     "groot": "nscc_pbs_remote_inference.policies.groot:GrootLeRobotAdapter",  # LeRobot GR00T N1.7 fine-tunes (so101, yam)
+    "praxis": "nscc_pbs_remote_inference.policies.praxis:PraxisAdapter",  # runwayml/praxis-1-yam (EE policy, FK/IK to joints)
 }
 
 

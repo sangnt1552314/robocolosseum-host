@@ -18,7 +18,8 @@ case "$FAMILY" in
     pi05)      VENV=$PI05_VENV ;;      # LeRobot b6ec006 + hqfang/pi05-so100_101 patch (setup.sh pi05)
     lingbot)   VENV=$LINGBOT_VENV ;;   # projects/lingbot-vla-v2 @ be969b8
     g05)       VENV=$G05_VENV ;;       # projects/GalaxeaVLA @ 89f2322
-    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05)" >&2; exit 1 ;;
+    praxis)    VENV=$PRAXIS_VENV ;;    # praxis-1-oss @ 2042edf, torch 2.13 + CUDA 13 (setup.sh praxis)
+    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05, praxis)" >&2; exit 1 ;;
 esac
 [ -x "$VENV/bin/python" ] || { echo "ERROR: no venv at $VENV (see pbs/setup.sh)" >&2; exit 1; }
 SERVER=colosseum_server
