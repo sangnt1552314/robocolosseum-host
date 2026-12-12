@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Send random 480x640 requests to running servers and check the action chunks.
 
-    python3 minghui_remote_inference/scripts/smoke_test.py so101 9101 [9102 ...]
-    python3 minghui_remote_inference/scripts/smoke_test.py yam 9111-9115 --host colosseum-yam
+    python3 nebius_remote_inference/scripts/smoke_test.py so101 9101 [9102 ...]
+    python3 nebius_remote_inference/scripts/smoke_test.py yam 9111-9115 --host colosseum-yam
 
 Standard library only. Prints shape and round-trip time per port; exits 1 if any port fails.
 """

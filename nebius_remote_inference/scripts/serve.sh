@@ -4,7 +4,7 @@
 # model; run it by hand to test one model. Family `sam3` starts the SAM3 segmentation server for
 # CaP-X LLMs instead (no config, no /healthz).
 #
-#   CUDA_VISIBLE_DEVICES=4 bash minghui_remote_inference/scripts/serve.sh <family> <robot> <port>
+#   CUDA_VISIBLE_DEVICES=4 bash nebius_remote_inference/scripts/serve.sh <family> <robot> <port>
 set -euo pipefail
 FAMILY=${1:?usage: serve.sh <family> <robot> <port>}
 ROBOT=${2:?usage: serve.sh <family> <robot> <port>}
@@ -20,7 +20,8 @@ case "$FAMILY" in
     lingbot)   ENV=$LINGBOT_ENV ;;
     g05)       ENV=$G05_ENV ;;
     sam3)      ENV=$SAM3_ENV ;;
-    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05, sam3)" >&2; exit 1 ;;
+    praxis)    ENV=$PRAXIS_ENV ;;
+    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05, sam3, praxis)" >&2; exit 1 ;;
 esac
 [ -x "$ENV/bin/python" ] || { echo "ERROR: no env at $ENV (run scripts/setup.sh)" >&2; exit 1; }
 if [ "$FAMILY" = sam3 ]; then

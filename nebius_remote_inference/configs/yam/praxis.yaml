@@ -1,0 +1,40 @@
+# yam — runwayml/praxis-1-yam @ b72c4bbc0430d40ef9bc26c49ae6d9773298ee07 (gated, Apache-2.0).
+# Runway's 27B video-diffusion policy, run with upstream's PraxisPipeline
+# (github.com/runwayml/praxis-1-oss @ 2042edf6f5512294f9242636ee1ce235153b96f0; setup.sh models praxis).
+# Not a MolmoAct2-BimanualYAM fine-tune: trained on Runway's rig (1920x1200 cameras, arm bases
+# 0.61 m apart), so this rig is out of its training distribution.
+# End-effector model: the adapter computes each arm's grasp-site pose from the joints and solves IK
+# for its targets, so the robot keeps 14-D absolute joint targets (grippers [0, 1], 1 = open).
+# Views are centre-cropped to 16:10 (Praxis refuses other aspects). Stateless: each /act is a
+# cold start returning 21 rows at 15 Hz, interpolated to 41 rows at 30 Hz.
+# Needs a whole H100 (upstream: one 80 GB GPU; bf16 weights 54.4 GB), torch 2.13 + CUDA 13 (driver 580 here).
+policy:
+  name: praxis
+  checkpoint: /home/minghui/tansang/cache/hf/hub/models--runwayml--praxis-1-yam/snapshots/b72c4bbc0430d40ef9bc26c49ae6d9773298ee07
+  device: cuda
+  vae_weights: /home/minghui/tansang/cache/hf/hub/models--Wan-AI--Wan2.2-TI2V-5B/snapshots/921dbaf3f1674a56f47e83fb80a34bac8a8f203e/Wan2.2_VAE.pth
+  text_encoder: /home/minghui/tansang/cache/hf/hub/models--Qwen--Qwen3.5-2B/snapshots/15852e8c16360a2fea060d615a32b45270f8a8fc
+  # MuJoCo Menagerie @ 62ab00f2 (praxis_sim.assets.MENAGERIE_COMMIT): the YAM model of Runway's rig.
+  yam_model: /home/minghui/tansang/projects/mujoco_menagerie/i2rt_yam/yam_linear_4310.xml
+  image_fields:
+    top_cam: image.exterior
+    left_cam: image.wrist_left
+    right_cam: image.wrist_right
+  sampler:                 # upstream configs/serve_yam.yaml
+    num_steps: 2
+    t_shift: 1.0
+    solver: euler
+    action_steps: null
+    layout: window_joint
+    cfg_scale: 1.0
+    cfg_video_scale: 1.0
+  seed: 0
+  skip_video_decoder: true
+  reach_max_m: 0.595       # praxis.bimanual.REACH_MAX_M
+  upsample: 2              # 15 Hz -> 30 Hz
+  # Prompt token counts compiled at load (upstream's boot warm-up). A longer instruction compiles on its
+  # first /act, which can outlast the Policy Server's 30 s http_timeout_seconds.
+  warm_prompt_tokens: [2, 24]
+
+runtime:
+  max_horizon: 41

@@ -41,7 +41,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
-from minghui_remote_inference.policies.registry import create_local_policy, has_local_policy  # noqa: E402
+from nebius_remote_inference.policies.registry import create_local_policy, has_local_policy  # noqa: E402
 from robocolosseum.config import load_app_config  # noqa: E402
 from robocolosseum.policies.registry import create_policy  # noqa: E402
 

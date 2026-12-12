@@ -6,9 +6,9 @@
 # because those nodes forward every tailnet port to 127.0.0.1. Runs in the foreground (use tmux);
 # Ctrl-C stops it.
 #
-#   bash minghui_remote_inference/scripts/start_llm.sh               # first GPU with no processes
-#   bash minghui_remote_inference/scripts/start_llm.sh --gpus 0      # choose the GPU
-#   QWEN_PORT=9151 bash minghui_remote_inference/scripts/start_llm.sh --gpus 1    # so101
+#   bash nebius_remote_inference/scripts/start_llm.sh               # first GPU with no processes
+#   bash nebius_remote_inference/scripts/start_llm.sh --gpus 0      # choose the GPU
+#   QWEN_PORT=9151 bash nebius_remote_inference/scripts/start_llm.sh --gpus 1    # so101
 #
 # Every chat call is also recorded for training (scripts/llm_logger.py): vLLM listens on
 # 127.0.0.1:<port + 10000> and the logger on <port>, so clients see no difference. Data goes to

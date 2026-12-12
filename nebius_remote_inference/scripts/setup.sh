@@ -3,7 +3,7 @@
 # Everything goes under /home/minghui/tansang (see env.sh). Envs are conda prefixes made with
 # /home/minghui/miniconda3; packages are installed with uv (from the `tools` env) for speed.
 #
-#   bash minghui_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|qwen|models|tailscale|check ...]
+#   bash nebius_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|qwen|praxis|models|tailscale|check ...]
 #
 #   tools      conda env with uv + hf CLI
 #   repos      GalaxeaVLA @ 89f2322 and lingbot-vla-v2 @ be969b8 -> $PROJECTS_ROOT
@@ -13,8 +13,10 @@
 #   g05        GalaxeaVLA env from its uv.lock
 #   sam3       SAM3 server for CaP-X LLMs + sam3.pt (accepting Meta's SAM License)
 #   qwen       vLLM env for the LLM agent (scripts/start_llm.sh) + $QWEN_REPO @ $QWEN_REV
+#   praxis     praxis-1-oss @ 2042edf + the Menagerie YAM model -> $PROJECTS_ROOT, and the praxis env
+#              (torch 2.13 + CUDA 13; causal-conv1d is built with nvcc from $PRAXIS_CUDA_HOME)
 #   models     pinned checkpoints -> $HF_HUB_CACHE and $G05_ASSETS. Private/gated repos need
-#              HF_TOKEN (env var or minghui_remote_inference/.env); without it they are skipped.
+#              HF_TOKEN (env var or nebius_remote_inference/.env); without it they are skipped.
 #   tailscale  tailscale + tailscaled binaries -> $TOOLS_ROOT/tailscale
 #   check      report anything missing that the configs or envs need
 set -euo pipefail
@@ -27,6 +29,12 @@ G05_SHA=89f2322b4ad016e192437adc1a2c253b05bab246
 G05_REV=e312be81e90c56a55bcb26b57429bd39a335b449
 TAILSCALE_VERSION=1.104.5
 SAM3_SERVER_SHA=300234cfa353ff00df950dc31ef41eadff747c58   # RoboColosseum/robocolosseum-policy-server
+PRAXIS_SHA=2042edf6f5512294f9242636ee1ce235153b96f0        # github.com/runwayml/praxis-1-oss
+PRAXIS_YAM_REV=b72c4bbc0430d40ef9bc26c49ae6d9773298ee07
+WAN22_REV=921dbaf3f1674a56f47e83fb80a34bac8a8f203e         # Wan-AI/Wan2.2-TI2V-5B (Wan2.2_VAE.pth only)
+QWEN35_2B_REV=15852e8c16360a2fea060d615a32b45270f8a8fc     # Qwen/Qwen3.5-2B (Praxis text encoder)
+MENAGERIE_SHA=62ab00f2bc44f6f20c1c9b7a13f3fb1dd41a4e35     # praxis_sim.assets.MENAGERIE_COMMIT
+PRAXIS_CUDA_HOME=${PRAXIS_CUDA_HOME:-/usr/local/cuda-13.0}  # nvcc is not on PATH here
 FLASH_ATTN_WHEEL=https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3/flash_attn-2.8.3+cu12torch2.8cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
 
 CONDA="$CONDA_ROOT/bin/conda"
@@ -156,6 +164,33 @@ ReasoningParserManager.get_reasoning_parser('qwen4'); ToolParserManager.get_tool
 print('vllm', vllm.__version__, 'transformers', transformers.__version__, 'torch', torch.__version__, torch.cuda.is_available())"
 }
 
+step_praxis() {
+    local repo="$PROJECTS_ROOT/praxis-1-oss" menagerie="$PROJECTS_ROOT/mujoco_menagerie" e="$PRAXIS_ENV"
+    [ -d "$repo/.git" ] || git clone -q --filter=blob:none https://github.com/runwayml/praxis-1-oss.git "$repo"
+    git -C "$repo" checkout -q "$PRAXIS_SHA"
+    # The I2RT YAM model of Runway's rig (praxis_sim.yam_scene), for the adapter's FK/IK.
+    if [ ! -d "$menagerie/.git" ]; then
+        git clone -q --filter=blob:none --no-checkout https://github.com/google-deepmind/mujoco_menagerie.git "$menagerie"
+        git -C "$menagerie" sparse-checkout set i2rt_yam
+    fi
+    git -C "$menagerie" checkout -q "$MENAGERIE_SHA"
+    [ -x "$PRAXIS_CUDA_HOME/bin/nvcc" ] || { echo "ERROR: no nvcc in $PRAXIS_CUDA_HOME/bin (set PRAXIS_CUDA_HOME to a CUDA 13 toolkit)" >&2; exit 1; }
+
+    # Upstream README "Install", as a prefix env.
+    mkenv "$e" 3.12
+    upip "$e" torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cu130
+    upip "$e" packaging ninja wheel setuptools
+    # No causal-conv1d wheel exists for torch 2.13: build it with nvcc.
+    CUDA_HOME="$PRAXIS_CUDA_HOME" PATH="$PRAXIS_CUDA_HOME/bin:$PATH" CAUSAL_CONV1D_FORCE_BUILD=TRUE MAX_JOBS=16 \
+        uv pip install -p "$e/bin/python" --no-build-isolation --no-cache causal-conv1d==1.6.1
+    upip "$e" -e "$repo[kernels,sim]"                 # sim: praxis-sim, which brings mujoco
+    upip "$e" "flash-attn-4[cu13]==4.0.0b36"          # the checkpoint asks for the flash attention backend
+    server_deps "$e"
+    upip "$e" --no-deps nvidia-cudnn-cu13==9.24.0.43  # after every install that resolves torch
+    "$e/bin/python" -c "import torch, causal_conv1d_cuda, flash_attn.cute, mujoco, praxis.pipeline; \
+print('praxis ok, torch', torch.__version__, torch.version.cuda, torch.cuda.is_available(), 'mujoco', mujoco.__version__)"
+}
+
 step_models() {
     load_hf_token
     export HF_XET_HIGH_PERFORMANCE=1
@@ -183,6 +218,10 @@ step_models() {
     mkdir -p "$G05_ASSETS"
     dl private OpenGalaxea/G05 --revision "$G05_REV" --local-dir "$G05_ASSETS" \
         --include "g05-so101/*" --include "action_tokenizer.pt" --include "qwen3_5_2b_base_processor/*"   # gated
+    # praxis (yam): the checkpoint (gated, 54.4 GB), its VAE and its text encoder.
+    dl private runwayml/praxis-1-yam --revision "$PRAXIS_YAM_REV"   # gated
+    dl public  Wan-AI/Wan2.2-TI2V-5B Wan2.2_VAE.pth --revision "$WAN22_REV"
+    dl public  Qwen/Qwen3.5-2B --revision "$QWEN35_2B_REV"
     if [ ${#skipped[@]} -gt 0 ]; then
         echo "NOT downloaded (set HF_TOKEN in $INFER_ENV_FILE, accept the gates, rerun 'setup.sh models'):"
         printf '  %s\n' "${skipped[@]}"
@@ -200,7 +239,7 @@ step_tailscale() {
 step_check() {
     local missing=0 path
     for path in "$LEROBOT_ENV/bin/python" "$PI05_ENV/bin/python" "$LINGBOT_ENV/bin/python" "$G05_ENV/bin/python" \
-                "$SAM3_ENV/bin/python" "$SAM3_CKPT" "$TOOLS_ROOT/tailscale/tailscaled" \
+                "$SAM3_ENV/bin/python" "$SAM3_CKPT" "$TOOLS_ROOT/tailscale/tailscaled" "$PRAXIS_ENV/bin/python" \
                 "$QWEN_ENV/bin/vllm" "$HF_HUB_CACHE/models--${QWEN_REPO//\//--}/snapshots/$QWEN_REV/config.json"; do
         [ -e "$path" ] || { echo "MISSING $path"; missing=$((missing + 1)); }
     done
@@ -215,7 +254,7 @@ step_check() {
 STEPS=("$@")
 [ ${#STEPS[@]} -gt 0 ] || STEPS=(all)
 if [ "${STEPS[0]}" = all ]; then
-    STEPS=(tools repos models lerobot pi05 lingbot g05 sam3 qwen tailscale check)
+    STEPS=(tools repos models lerobot pi05 lingbot g05 sam3 qwen tailscale praxis check)
 fi
 for s in "${STEPS[@]}"; do
     echo "==================== setup: $s ===================="

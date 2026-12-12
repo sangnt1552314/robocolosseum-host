@@ -4,7 +4,7 @@
 
 export TANSANG_ROOT=/home/minghui/tansang
 export HOST_ROOT="$TANSANG_ROOT/robocolosseum-host"
-export INFER_DIR="minghui_remote_inference"               # relative to $HOST_ROOT
+export INFER_DIR="nebius_remote_inference"               # relative to $HOST_ROOT
 export INFER_ENV_FILE="$HOST_ROOT/$INFER_DIR/.env"        # git-ignored: TS_AUTHKEY, HF_TOKEN, ...
 export PROJECTS_ROOT="$TANSANG_ROOT/projects"             # upstream source checkouts
 export TOOLS_ROOT="$TANSANG_ROOT/tools"                   # tailscale, ngrok, cloudflared binaries
@@ -21,6 +21,7 @@ export LINGBOT_ENV="$ENVS_ROOT/lingbot-vla-v2"    # projects/lingbot-vla-v2 @ be
 export G05_ENV="$ENVS_ROOT/g05"                   # projects/GalaxeaVLA @ 89f2322 (uv.lock)
 export SAM3_ENV="$ENVS_ROOT/sam3"                 # SAM3 segmentation server for CaP-X LLMs
 export QWEN_ENV="$ENVS_ROOT/vllm-qwen4"           # vLLM (nightly @ QWEN_VLLM_SHA) for the LLM agent
+export PRAXIS_ENV="$ENVS_ROOT/praxis"             # projects/praxis-1-oss @ 2042edf, torch 2.13 + CUDA 13
 
 export PATH="$TOOLS_ENV/bin:$PATH"
 # Ignore ~/.local/lib/python3.*: it has huggingface_hub 2.x (from the user-wide hf CLI), which
@@ -89,6 +90,7 @@ model_mem_mib() {  # model_mem_mib <robot> <family>
         */g05)       echo 19000 ;;
         */lingbot)   echo 14000 ;;
         */sam3)      echo 4500 ;;
+        */praxis)    echo 78000 ;;   # upstream asks for one 80 GB GPU; not measured yet
         *)           echo 16000 ;;
     esac
 }

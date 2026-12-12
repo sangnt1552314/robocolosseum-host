@@ -8,15 +8,16 @@
 # as $TS_PREFIX-<robot> (default colosseum-<robot>, as on NSCC/Hopper; stop those jobs
 # first, or this run joins as colosseum-<robot>-1).
 #
-#   bash minghui_remote_inference/scripts/start.sh                      # so101 + yam, default models
-#   bash minghui_remote_inference/scripts/start.sh so101                # one robot, default models
-#   bash minghui_remote_inference/scripts/start.sh so101=molmoact2:pi05 yam=groot
+#   bash nebius_remote_inference/scripts/start.sh                      # so101 + yam, default models
+#   bash nebius_remote_inference/scripts/start.sh so101                # one robot, default models
+#   bash nebius_remote_inference/scripts/start.sh so101=molmoact2:pi05 yam=groot
 #
 # Options (before the robots):
 #   --gpus 4,5,6,7  GPUs to use (default: the first $NUM_GPUS GPUs with no processes; NUM_GPUS=4)
 #   --shared        let all robots share all GPUs instead of splitting them per robot
 #   --no-tunnel     serve on 127.0.0.1 only (no Tailscale)
 #   --dry-run       print the GPU/port plan and exit
+# BASE_PORT=9117 starts the first model there instead (one robot), to run beside another start.sh.
 #
 # Default models: so101 molmoact2:pi05:groot:g05:lingbot:sam3 (ports 9101-9106),
 #                 yam   molmoact2:pi05:groot:lingbot:g05:sam3 (ports 9111-9116)
@@ -31,7 +32,7 @@ while [ $# -gt 0 ]; do
         --no-tunnel) TUNNEL=""; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         --shared) SHARED=1; shift ;;
-        -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
         -*) echo "ERROR: unknown option $1" >&2; exit 2 ;;
         *) SPECS+=("$1"); shift ;;
     esac
@@ -64,7 +65,7 @@ ROBOTS=()
 for spec in "${SPECS[@]}"; do
     robot=${spec%%=*}
     models=${spec#*=}; [ "$models" != "$spec" ] || models=$(default_models "$robot")
-    port=$(base_port "$robot")
+    port=${BASE_PORT:-$(base_port "$robot")}
     ROBOTS+=("$robot")
     for fam in ${models//:/ }; do
         PLAN+=("$(model_mem_mib "$robot" "$fam") $robot $fam $port")
@@ -161,7 +162,7 @@ done
 [ $OK -gt 0 ] || { echo "ERROR: no model started." >&2; stop 1; }
 echo "$OK/${#PIDS[@]} models up."
 if [ "$TUNNEL" = tailscale ]; then
-    for robot in "${ROBOTS[@]}"; do echo "  $robot: http://$TS_PREFIX-$robot:$(base_port "$robot")... (via the relay on the Policy Server machine)"; done
+    for robot in "${ROBOTS[@]}"; do echo "  $robot: http://$TS_PREFIX-$robot:${BASE_PORT:-$(base_port "$robot")}... (via the relay on the Policy Server machine)"; done
 fi
 nvidia-smi -i "$(IFS=,; echo "${GPUS[*]}")" --query-gpu=index,memory.used,memory.total --format=csv,noheader
 echo "Ctrl-C to stop."

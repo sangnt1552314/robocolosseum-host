@@ -1,6 +1,7 @@
-# minghui_remote_inference
+# nebius_remote_inference
 
-Serve VLA models on this H100 server for
+Serve VLA models on the Nebius H100 server (SSH `minghui-gpu`; the Linux account and its home,
+`/home/minghui`, keep that name) for
 [Colosseum Policy Server](https://github.com/frodobots-org/colosseum-policy-server).
 This is the no-queue version of [`nscc_pbs_remote_inference`](../nscc_pbs_remote_inference/README.md):
 there is no PBS. One script starts the models directly on 4 free H100s (80 GB each), 2 per robot, and makes
@@ -10,12 +11,12 @@ Everything lives under `/home/minghui/tansang`:
 
 | What | Where |
 |---|---|
-| Code | `robocolosseum-host/minghui_remote_inference/` |
+| Code | `robocolosseum-host/nebius_remote_inference/` |
 | Conda envs (prefixes, built with `/home/minghui/miniconda3`) | `envs/{lerobot-v0.6.1,colosseum-pi05,lingbot-vla-v2,g05,sam3,tools}` |
 | Upstream source | `projects/{GalaxeaVLA,lingbot-vla-v2,lerobot-pi05-so101}` |
 | Checkpoints | `cache/hf/hub`, `cache/G05-e312be81`, `cache/modelscope` |
 | Tailscale binaries | `tools/tailscale` |
-| Logs | `logs/minghui_remote_inference/<robot>/<model>/{stdout,stderr}.<run>.log` |
+| Logs | `logs/nebius_remote_inference/<robot>/<model>/{stdout,stderr}.<run>.log` |
 
 The policies, configs, HTTP server and relay are the same as on NSCC. Only the paths and the
 launcher are different.
@@ -24,15 +25,15 @@ launcher are different.
 
 ```bash
 cd /home/minghui/tansang/robocolosseum-host
-cp minghui_remote_inference/.env.example minghui_remote_inference/.env   # set TS_AUTHKEY and HF_TOKEN
-bash minghui_remote_inference/scripts/setup.sh all     # envs, checkpoints, Tailscale, then a check
-bash minghui_remote_inference/scripts/setup.sh check   # lists anything still missing
+cp nebius_remote_inference/.env.example nebius_remote_inference/.env   # set TS_AUTHKEY and HF_TOKEN
+bash nebius_remote_inference/scripts/setup.sh all     # envs, checkpoints, Tailscale, then a check
+bash nebius_remote_inference/scripts/setup.sh check   # lists anything still missing
 ```
 
 Steps can be rerun one at a time (`setup.sh models`, `setup.sh lingbot`, `setup.sh qwen`, ...). `models` skips the
 private and gated repos when `HF_TOKEN` is unset. Those are `RoboColosseum/LingBot-MolmoAct2-So101`,
-`RoboColosseum/G05-MolmoAct2-YAM`, `google/paligemma-3b-pt-224` and `OpenGalaxea/G05`. Accept the
-two gates on huggingface.co with the token's account first.
+`RoboColosseum/G05-MolmoAct2-YAM`, `google/paligemma-3b-pt-224`, `OpenGalaxea/G05` and
+`runwayml/praxis-1-yam`. Accept the three gates on huggingface.co with the token's account first.
 
 ## 1. Start the models
 
@@ -40,7 +41,7 @@ Run this in `tmux`. It stays in the foreground, and Ctrl-C stops everything:
 
 ```bash
 cd /home/minghui/tansang/robocolosseum-host
-bash minghui_remote_inference/scripts/start.sh                 # so101 + yam, all models, Tailscale
+bash nebius_remote_inference/scripts/start.sh                 # so101 + yam, all models, Tailscale
 ```
 
 The script picks the first 4 GPUs that have no processes (`NUM_GPUS=4`) and splits them evenly
@@ -54,11 +55,11 @@ After 1–5 min it prints `READY <robot>/<model>` for each model, then the GPU m
 forms:
 
 ```bash
-bash minghui_remote_inference/scripts/start.sh so101                        # one robot
-bash minghui_remote_inference/scripts/start.sh so101=molmoact2:pi05 yam=groot
-bash minghui_remote_inference/scripts/start.sh --gpus 4,5,6,7 so101 yam     # choose the GPUs
-bash minghui_remote_inference/scripts/start.sh --no-tunnel so101            # 127.0.0.1 only
-CUDA_VISIBLE_DEVICES=4 bash minghui_remote_inference/scripts/serve.sh pi05 so101 9102   # one model, by hand
+bash nebius_remote_inference/scripts/start.sh so101                        # one robot
+bash nebius_remote_inference/scripts/start.sh so101=molmoact2:pi05 yam=groot
+bash nebius_remote_inference/scripts/start.sh --gpus 4,5,6,7 so101 yam     # choose the GPUs
+bash nebius_remote_inference/scripts/start.sh --no-tunnel so101            # 127.0.0.1 only
+CUDA_VISIBLE_DEVICES=4 bash nebius_remote_inference/scripts/serve.sh pi05 so101 9102   # one model, by hand
 ```
 
 | Robot | Models, in port order | Ports |
@@ -68,7 +69,7 @@ CUDA_VISIBLE_DEVICES=4 bash minghui_remote_inference/scripts/serve.sh pi05 so101
 
 The hostnames and ports are the same as on NSCC and Hopper.
 
-Check the servers locally with `python3 minghui_remote_inference/scripts/smoke_test.py so101 9101-9105`
+Check the servers locally with `python3 nebius_remote_inference/scripts/smoke_test.py so101 9101-9105`
 (or `yam 9111-9115`). It sends random 480×640 requests and prints the chunk shape and latency.
 
 **Memory.** Each robot needs ~70–80 GB in total, about 30–43 GB per GPU when split over 2 GPUs.
@@ -105,7 +106,7 @@ Endpoints, Hugging Face revisions, `max_horizon` and `adapter` are in the NSCC
 `infer` (the model), and `move`: the largest joint change from the current state in the chunk,
 grippers excluded. A `move` near 0 means the robot will barely move. Start with
 `DUMP_REQUESTS=1 bash .../start.sh` to also save each request and reply as `.npz` in
-`logs/minghui_remote_inference/<robot>/<model>/requests.<run>/` (newest 200 kept), for replay.
+`logs/nebius_remote_inference/<robot>/<model>/requests.<run>/` (newest 200 kept), for replay.
 
 ## Measured on these H100s
 
@@ -122,6 +123,67 @@ every model called at once. These are `/act` round trips at 480×640 with no oth
 
 All 12 servers are ready ~3 min after start.
 
+## Praxis-1 (yam)
+
+`runwayml/praxis-1-yam` (Runway, revision `b72c4bbc`, gated) is an end-effector video-diffusion
+policy. `policies/praxis.py` keeps the yam joint contract:
+
+- forward kinematics of the joints through the I2RT YAM model of Runway's rig (MuJoCo Menagerie
+  `i2rt_yam/yam_linear_4310.xml`) in, damped least-squares IK of its grasp-site targets out
+- grippers flipped (Praxis 0 = open), views centre-cropped to 16:10 (Praxis refuses 4:3)
+- 21 rows at 15 Hz per call, interpolated to 41 rows at 30 Hz
+- each `/act` is a stateless cold start: the contract carries one frame, and Praxis's observed
+  context needs the executed frames
+
+It has not run on a GPU yet. The conversion was checked off-GPU against upstream's
+`BimanualServeSession` with a fake model output.
+
+**Setup** (once). Accept the terms of `runwayml/praxis-1-yam` with the `HF_TOKEN` account first:
+
+```bash
+bash nebius_remote_inference/scripts/setup.sh models praxis check   # 54.4 GB checkpoint + VAE + text encoder; envs/praxis
+```
+
+**Start** it beside the other models, on a whole free H100 (`nvidia-smi`), in its own tmux session:
+
+```bash
+tmux new -s praxis
+TS_PREFIX=colosseum-praxis BASE_PORT=9117 bash nebius_remote_inference/scripts/start.sh --gpus 2 yam=praxis
+python3 nebius_remote_inference/scripts/smoke_test.py yam 9117       # from another shell
+```
+
+It joins the tailnet as `colosseum-praxis-yam` and serves port 9117. Loading compiles prompts of
+2–24 tokens (`warm_prompt_tokens`). A longer instruction compiles on its first `/act`, which can
+outlast the Policy Server's 30 s timeout.
+
+**Policy Server.** Relay `python3 policy_server_relay.py --remote http://colosseum-praxis-yam:9117 --port 9217 &`,
+then add:
+
+```yaml
+- name: <as registered on the Robo Colosseum Router>
+  url: https://huggingface.co/runwayml/praxis-1-yam
+  revision: "b72c4bbc0430d40ef9bc26c49ae6d9773298ee07"
+  action_space: joint_position
+  action_dim: 14
+  control_hz: 30
+  max_horizon: 41
+  endpoint: http://127.0.0.1:9217
+  backend_options: {robot_type: yam, adapter: pi05_yam}
+```
+
+The Policy Server has no praxis adapter name, and every yam HTTP adapter sends the same `/act`
+request. The request's `num_steps` is ignored (2 Euler steps, `sampler` in `configs/yam/praxis.yaml`).
+
+**Before robot trials:**
+
+- Measure GPU memory and `/act` latency, then replace the 78 GB guess in `model_mem_mib`.
+- Check that our joint convention matches the Menagerie model. FK at the home pose should put the
+  grasp sites above the table, in front of the bases.
+- Check that `left` is the arm on the +y side.
+- Watch stderr for `praxis: IK residual ...`.
+- It was trained on Runway's rig (1920×1200 cameras, bases 0.61 m apart), not on
+  MolmoAct2-BimanualYAM.
+
 ## LLM agent: Qwen4-35B-A3B
 
 `Qwen/Qwen4-35B-A3B-FP8` (official FP8, revision `96ea0a85`) is served with vLLM as an
@@ -134,7 +196,7 @@ each on a whole H100 (~51 GB), sized for 4 stations, separate from `start.sh`:
 | so101 | 9151 | 1 | `qwen-llm-so101` | `http://colosseum-so101:9151/v1` |
 
 Both tailnet names reach both ports; use the robot's own port. Setup is done once:
-`bash minghui_remote_inference/scripts/setup.sh qwen` (env `envs/vllm-qwen4` + the 57 GB model).
+`bash nebius_remote_inference/scripts/setup.sh qwen` (env `envs/vllm-qwen4` + the 57 GB model).
 
 **Start** (from `/home/minghui/tansang/robocolosseum-host`):
 
@@ -142,10 +204,10 @@ Both tailnet names reach both ports; use the robot's own port. Setup is done onc
 nvidia-smi                                          # pick a GPU with no processes
 # yam
 tmux new -s qwen-llm                                # or: tmux attach -t qwen-llm, if it exists
-bash minghui_remote_inference/scripts/start_llm.sh --gpus 0     # leave out --gpus: first free GPU
+bash nebius_remote_inference/scripts/start_llm.sh --gpus 0     # leave out --gpus: first free GPU
 # so101
 tmux new -s qwen-llm-so101
-QWEN_PORT=9151 bash minghui_remote_inference/scripts/start_llm.sh --gpus 1
+QWEN_PORT=9151 bash nebius_remote_inference/scripts/start_llm.sh --gpus 1
 # Ctrl-b d to detach; it keeps running. Ready after ~1.5-4 min: "READY qwen on 127.0.0.1:<port>"
 ```
 
@@ -154,8 +216,8 @@ QWEN_PORT=9151 bash minghui_remote_inference/scripts/start_llm.sh --gpus 1
 ```bash
 curl -s http://127.0.0.1:9150/v1/models                         # on this server (9151 for so101)
 curl -s http://colosseum-yam:9150/v1/models                     # from the laptop (so101: colosseum-so101:9151)
-python3 minghui_remote_inference/scripts/llm_test.py --url http://127.0.0.1:9151/v1   # full check
-tail -f /home/minghui/tansang/logs/minghui_remote_inference/llm/qwen/stderr.*-9150.log   # vLLM log
+python3 nebius_remote_inference/scripts/llm_test.py --url http://127.0.0.1:9151/v1   # full check
+tail -f /home/minghui/tansang/logs/nebius_remote_inference/llm/qwen/stderr.*-9150.log   # vLLM log
 ```
 
 **Stop:** `tmux attach -t qwen-llm` (or `qwen-llm-so101`), then Ctrl-C (it stops vLLM and frees the
@@ -167,7 +229,7 @@ More stations on one server: put `QWEN_GPU_MEM=0.90` in front (~74 GB, up to ~8 
 **Recording (training data).** `start_llm.sh` puts `scripts/llm_logger.py` in front of vLLM: the
 logger takes the public port (9150/9151) and vLLM moves to port + 10000 (19150/19151). Clients see
 the same responses (it adds ~15 ms on a 3.5 MB request). Every chat call is saved under
-`logs/minghui_remote_inference/llm/qwen/data/<robot>/`:
+`logs/nebius_remote_inference/llm/qwen/data/<robot>/`:
 
 ```
 <YYYY-MM-DD>/episodes/<episode>.jsonl[.zst]   one line per call; .zst once the episode is closed
@@ -238,3 +300,4 @@ model, not the parser.
 | Envs | uv venvs from the training repo | conda prefixes in `envs/` (`scripts/setup.sh`) |
 | lingbot env | training venv | upstream `create_train_env.sh` recipe, without mlflow |
 | SAM3 weights | copied in by hand | downloaded from ModelScope with curl |
+| Praxis-1 (yam) | not served | own `start.sh` run on a whole H100, `colosseum-praxis-yam:9117` |
