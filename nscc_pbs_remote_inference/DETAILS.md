@@ -43,8 +43,7 @@ is printed in the PBS output. With fewer GPUs than models (override `-l select=.
 
 Each server binds `127.0.0.1` on the GPU node, starting at 9101 (so101), 9111 (yam) or 9121 (franka).
 `g1` jobs share nodes, so two embodiments can land on the same node. Set `BASE_PORT` (`cohost.pbs`,
-`interactive.sh`) or `PORT` (`<family>.pbs`) to override this. `praxis.pbs` (yam only) uses 9116, after the
-five yam models. `/act` has no authentication, and
+`interactive.sh`) or `PORT` (`<family>.pbs`) to override this. `/act` has no authentication, and
 other users' jobs on a shared node can reach loopback ports.
 
 ## Embodiments
@@ -80,7 +79,6 @@ finite chunks of the right shape, rejected a bad request with 500, and answered
 | yam | groot | `NUSMAGIC/GR00T-N1.7-MolmoAct2-YAM` @ `5ba9c403bdb962b88c39f843da536eb8370b61b2` | 16 | 0.15 s | 14.1 GB | `groot_yam` |
 | yam | lingbot | `helen9975/lingbot-vla-v2-6b-molmoact2-yam` @ `af7529f2ea27ff6e77911a98f86c40cfb75d229e` ² | 30 | 0.25 s | 13.2 GB | `lingbot_yam` |
 | yam | g05 | `RoboColosseum/G05-MolmoAct2-YAM` @ `26c91270ce33325a29990b3ff7ea7a4b47bd4ec1` ³ | 32 | 1.4 s | 18.1 GB | `g05_yam` |
-| yam | praxis | `runwayml/praxis-1-yam` @ `b72c4bbc0430d40ef9bc26c49ae6d9773298ee07` ⁵ | 41 | not measured | not measured | `pi05_yam` ⁵ |
 | franka | molmoact2 | `allenai/MolmoAct2-DROID` @ `d8c1abd8a27d8e859455bbe514df2bcc617db0fb` | 15 | 0.16 s | 12.4 GB | `molmoact2` |
 
 ¹ The Policy Server's `g05_so101` speaks WebSocket. Any so101 HTTP adapter name
@@ -101,24 +99,11 @@ Notes:
   pinned revision. `projects/GalaxeaVLA/checkpoints` belongs to training and is left untouched.
 - **franka.** `setup.sh` does not download `allenai/MolmoAct2-DROID`; fetch it at the revision above before serving franka.
 - **`num_steps`.** It is used by molmoact2 and pi05. groot (4 steps), lingbot and
-  g05 (10 steps) and praxis (2 Euler steps, `sampler` in its config) keep their own setting.
+  g05 (10 steps) keep their checkpoint's setting.
 
 ⁴ Weights are in `checkpoint-100000` (`subfolder` in the Policy Server entry); the repo also has `checkpoint-90000`, and neither has been evaluated on a robot. The same weights are public as `RoboColosseum/so101-lingbot-vla-v2` @ cdcbea5b. Uses `torch.compile` like lingbot yam (`use_compile: false`: 0.70 s per call). `control_hz: 30` is assumed.
 
 ³ The weights are identical at 685add3f, 3d0d9bb1 and 26c91270; use whichever revision the Router registered (the Policy Server example uses 685add3f). Like g05 so101, it is slow (~1.4 s per 32-step chunk) because the saved config decodes actions twice.
-
-⁵ Not yet run on a GPU: the weights are gated and were not downloaded when the adapter was
-written. Praxis-1-yam is an end-effector policy (grasp-site poses of both arms in Runway's rig frame,
-15 Hz). `policies/praxis.py` keeps the yam joint contract: forward kinematics of the joints through
-the I2RT YAM model of Runway's rig (MuJoCo Menagerie `i2rt_yam/yam_linear_4310.xml`) in, damped
-least-squares IK of its targets out, grippers flipped (Praxis 0 = open), views centre-cropped to
-16:10 (Praxis refuses 4:3), 21 rows interpolated to 41 at 30 Hz. Each `/act` is a stateless cold
-start, because the contract carries one frame and Praxis's observed context needs the executed
-frames. The conversion was checked off-GPU against upstream's `BimanualServeSession` with a fake
-model output. The Policy Server has no praxis adapter name; every yam HTTP adapter sends the same
-`/act` request, so register it with `pi05_yam`, `control_hz: 30` and `max_horizon: 41`. Upstream
-asks for one 80 GB GPU (bf16 weights 54.4 GB) and torch 2.13 on CUDA 13 (driver >= 580).
-Load compiles prompts of 2-24 tokens (`warm_prompt_tokens`); a longer instruction compiles on its first `/act`.
 
 ### Environments (serve.sh)
 
@@ -131,7 +116,6 @@ No containers; each family runs from a uv venv in `/scratch/users/nus/duanj1/tan
 | groot | `lerobot-v0.6.1` (LeRobot v0.6.1 in `projects/lerobot`) | same LeRobot version |
 | lingbot | `lingbot-vla-v2` (`projects/lingbot-vla-v2` @ be969b8) | Hopper used 4144e9c; inference code was recorded as identical at be969b8 |
 | g05 | `g05` (`projects/GalaxeaVLA` @ 89f2322) | same commit |
-| praxis | `/data/projects/51001013/tansang/venvs/colosseum-praxis` (`setup.sh praxis`: `runwayml/praxis-1-oss` @ 2042edf in `/data/projects/51001013/tansang/deps/praxis-1-oss`, torch 2.13 cu130, flash-attn-4, causal-conv1d built with nvcc) | new; not on Hopper |
 
 ## Co-hosting measurements
 

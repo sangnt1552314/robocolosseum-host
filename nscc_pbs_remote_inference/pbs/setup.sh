@@ -4,13 +4,10 @@
 # and adds only what inference needs. HF_TOKEN comes from the environment, this folder's .env or the
 # training repo's .env.
 #
-#   bash nscc_pbs_remote_inference/pbs/setup.sh [all|models|pi05|praxis|tailscale|check ...]
+#   bash nscc_pbs_remote_inference/pbs/setup.sh [all|models|pi05|tailscale|check ...]
 #
 #   models     pinned inference checkpoints -> $HF_HUB_CACHE, and the pinned G05 assets -> $G05_ASSETS
 #   pi05       colosseum-pi05 venv: LeRobot b6ec006 + the patch shipped with hqfang/pi05-so100_101
-#   praxis     runwayml/praxis-1-yam (gated: accept its terms with the HF_TOKEN account) and its VAE and
-#              text encoder, the colosseum-praxis venv (praxis-1-oss, torch 2.13 + CUDA 13; needs nvcc 13)
-#              and the Menagerie YAM model for the adapter's FK/IK
 #   tailscale  tailscale + tailscaled binaries -> $TOOLS_ROOT/tailscale
 #   check      report any venv or path named in the so101 and yam configs that is missing
 #
@@ -24,11 +21,6 @@ PI05_SO101_REV=d3204e03ae84d232e2493a933fd460515904eb58
 LEROBOT_PI05_SHA=b6ec0060779550c0a157ae34feb89e0cf86012a8
 TAILSCALE_VERSION=1.104.5
 G05_REV=e312be81e90c56a55bcb26b57429bd39a335b449
-PRAXIS_SHA=2042edf6f5512294f9242636ee1ce235153b96f0        # github.com/runwayml/praxis-1-oss
-PRAXIS_YAM_REV=b72c4bbc0430d40ef9bc26c49ae6d9773298ee07
-WAN22_REV=921dbaf3f1674a56f47e83fb80a34bac8a8f203e         # Wan-AI/Wan2.2-TI2V-5B (Wan2.2_VAE.pth only)
-QWEN35_2B_REV=15852e8c16360a2fea060d615a32b45270f8a8fc     # Qwen/Qwen3.5-2B (Praxis text encoder)
-MENAGERIE_SHA=62ab00f2bc44f6f20c1c9b7a13f3fb1dd41a4e35     # praxis_sim.assets.MENAGERIE_COMMIT
 
 load_hf_token() {
     local env_file
@@ -99,44 +91,6 @@ step_pi05() {
 print('lerobot', lerobot.__version__, 'torch', torch.__version__, torch.version.cuda)"
 }
 
-step_praxis() {
-    load_hf_token
-    export HF_XET_HIGH_PERFORMANCE=1
-    local hf="$VENVS_ROOT/hftools/bin/hf"
-    "$hf" download runwayml/praxis-1-yam --revision "$PRAXIS_YAM_REV"
-    "$hf" download Wan-AI/Wan2.2-TI2V-5B Wan2.2_VAE.pth --revision "$WAN22_REV"
-    "$hf" download Qwen/Qwen3.5-2B --revision "$QWEN35_2B_REV"
-    (cd "$HF_HUB_CACHE/models--runwayml--praxis-1-yam/snapshots/$PRAXIS_YAM_REV" \
-        && sha256sum -c --quiet SHA256SUMS && echo "praxis-1-yam checkpoint OK")
-
-    local src="$DATA_ROOT/deps/praxis-1-oss" menagerie="$DATA_ROOT/deps/mujoco_menagerie"
-    local UV_CACHE_DIR="$DATA_ROOT/cache/uv" TMPDIR="$DATA_ROOT/tmp"
-    export UV_CACHE_DIR TMPDIR PYTHONDONTWRITEBYTECODE=1
-    mkdir -p "$DATA_ROOT/deps" "$(dirname "$PRAXIS_VENV")" "$UV_CACHE_DIR" "$TMPDIR"
-    [ -d "$src/.git" ] || git clone --filter=blob:none https://github.com/runwayml/praxis-1-oss.git "$src"
-    git -C "$src" checkout -q "$PRAXIS_SHA"
-    # The I2RT YAM model of Runway's rig (praxis_sim.yam_scene), for the adapter's FK/IK.
-    if [ ! -d "$menagerie/.git" ]; then
-        git clone --filter=blob:none --no-checkout https://github.com/google-deepmind/mujoco_menagerie.git "$menagerie"
-        git -C "$menagerie" sparse-checkout set i2rt_yam
-    fi
-    git -C "$menagerie" checkout -q "$MENAGERIE_SHA"
-
-    # Upstream README "Install": there is no causal-conv1d wheel for torch 2.13, so it builds with nvcc.
-    nvcc --version 2>/dev/null | grep -q 'release 13\.' \
-        || { echo "ERROR: causal-conv1d needs nvcc from a CUDA 13 toolkit on PATH (e.g. module load cuda)" >&2; exit 1; }
-    [ -x "$PRAXIS_VENV/bin/python" ] || uv venv -q -p 3.12 "$PRAXIS_VENV"
-    uv pip install -p "$PRAXIS_VENV" torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cu130
-    uv pip install -p "$PRAXIS_VENV" packaging ninja wheel
-    CAUSAL_CONV1D_FORCE_BUILD=TRUE MAX_JOBS=16 \
-        uv pip install -p "$PRAXIS_VENV" --no-build-isolation --no-cache causal-conv1d==1.6.1
-    uv pip install -p "$PRAXIS_VENV" -e "$src[kernels,sim]"   # sim: praxis-sim, which brings mujoco
-    uv pip install -p "$PRAXIS_VENV" "flash-attn-4[cu13]==4.0.0b36"   # the checkpoint asks for the flash backend
-    uv pip install -p "$PRAXIS_VENV" --no-deps nvidia-cudnn-cu13==9.24.0.43   # after every install that resolves torch
-    "$PRAXIS_VENV/bin/python" -c "import torch, causal_conv1d_cuda, mujoco; \
-print('torch', torch.__version__, torch.version.cuda, 'causal-conv1d OK, mujoco', mujoco.__version__)"
-}
-
 step_tailscale() {
     local name="tailscale_${TAILSCALE_VERSION}_amd64"
     mkdir -p "$TOOLS_ROOT/tailscale"
@@ -148,7 +102,7 @@ step_tailscale() {
 step_check() {
     local missing=0 path
     for path in "$LEROBOT_VENV/bin/python" "$LINGBOT_VENV/bin/python" "$G05_VENV/bin/python" "$PI05_VENV/bin/python" \
-                "$PRAXIS_VENV/bin/python" "$TOOLS_ROOT/tailscale/tailscaled"; do
+                "$TOOLS_ROOT/tailscale/tailscaled"; do
         [ -e "$path" ] || { echo "MISSING $path"; missing=$((missing + 1)); }
     done
     while read -r path; do
@@ -162,7 +116,7 @@ step_check() {
 STEPS=("$@")
 [ ${#STEPS[@]} -gt 0 ] || STEPS=(all)
 if [ "${STEPS[0]}" = all ]; then
-    STEPS=(models pi05 tailscale praxis check)
+    STEPS=(models pi05 tailscale check)
 fi
 for s in "${STEPS[@]}"; do
     echo "==================== setup: $s ===================="

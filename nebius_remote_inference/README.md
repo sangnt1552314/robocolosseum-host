@@ -32,8 +32,8 @@ bash nebius_remote_inference/scripts/setup.sh check   # lists anything still mis
 
 Steps can be rerun one at a time (`setup.sh models`, `setup.sh lingbot`, `setup.sh qwen`, ...). `models` skips the
 private and gated repos when `HF_TOKEN` is unset. Those are `RoboColosseum/LingBot-MolmoAct2-So101`,
-`RoboColosseum/G05-MolmoAct2-YAM`, `google/paligemma-3b-pt-224` and `OpenGalaxea/G05`. Accept the
-two gates on huggingface.co with the token's account first.
+`RoboColosseum/G05-MolmoAct2-YAM`, `google/paligemma-3b-pt-224`, `OpenGalaxea/G05` and
+`runwayml/praxis-1-yam`. Accept the three gates on huggingface.co with the token's account first.
 
 ## 1. Start the models
 
@@ -122,6 +122,67 @@ every model called at once. These are `/act` round trips at 480×640 with no oth
 | lingbot (50×6) | 0.23 s | g05 (32×14) | 1.39 s |
 
 All 12 servers are ready ~3 min after start.
+
+## Praxis-1 (yam)
+
+`runwayml/praxis-1-yam` (Runway, revision `b72c4bbc`, gated) is an end-effector video-diffusion
+policy. `policies/praxis.py` keeps the yam joint contract:
+
+- forward kinematics of the joints through the I2RT YAM model of Runway's rig (MuJoCo Menagerie
+  `i2rt_yam/yam_linear_4310.xml`) in, damped least-squares IK of its grasp-site targets out
+- grippers flipped (Praxis 0 = open), views centre-cropped to 16:10 (Praxis refuses 4:3)
+- 21 rows at 15 Hz per call, interpolated to 41 rows at 30 Hz
+- each `/act` is a stateless cold start: the contract carries one frame, and Praxis's observed
+  context needs the executed frames
+
+It has not run on a GPU yet. The conversion was checked off-GPU against upstream's
+`BimanualServeSession` with a fake model output.
+
+**Setup** (once). Accept the terms of `runwayml/praxis-1-yam` with the `HF_TOKEN` account first:
+
+```bash
+bash nebius_remote_inference/scripts/setup.sh models praxis check   # 54.4 GB checkpoint + VAE + text encoder; envs/praxis
+```
+
+**Start** it beside the other models, on a whole free H100 (`nvidia-smi`), in its own tmux session:
+
+```bash
+tmux new -s praxis
+TS_PREFIX=colosseum-praxis BASE_PORT=9117 bash nebius_remote_inference/scripts/start.sh --gpus 2 yam=praxis
+python3 nebius_remote_inference/scripts/smoke_test.py yam 9117       # from another shell
+```
+
+It joins the tailnet as `colosseum-praxis-yam` and serves port 9117. Loading compiles prompts of
+2–24 tokens (`warm_prompt_tokens`). A longer instruction compiles on its first `/act`, which can
+outlast the Policy Server's 30 s timeout.
+
+**Policy Server.** Relay `python3 policy_server_relay.py --remote http://colosseum-praxis-yam:9117 --port 9217 &`,
+then add:
+
+```yaml
+- name: <as registered on the Robo Colosseum Router>
+  url: https://huggingface.co/runwayml/praxis-1-yam
+  revision: "b72c4bbc0430d40ef9bc26c49ae6d9773298ee07"
+  action_space: joint_position
+  action_dim: 14
+  control_hz: 30
+  max_horizon: 41
+  endpoint: http://127.0.0.1:9217
+  backend_options: {robot_type: yam, adapter: pi05_yam}
+```
+
+The Policy Server has no praxis adapter name, and every yam HTTP adapter sends the same `/act`
+request. The request's `num_steps` is ignored (2 Euler steps, `sampler` in `configs/yam/praxis.yaml`).
+
+**Before robot trials:**
+
+- Measure GPU memory and `/act` latency, then replace the 78 GB guess in `model_mem_mib`.
+- Check that our joint convention matches the Menagerie model. FK at the home pose should put the
+  grasp sites above the table, in front of the bases.
+- Check that `left` is the arm on the +y side.
+- Watch stderr for `praxis: IK residual ...`.
+- It was trained on Runway's rig (1920×1200 cameras, bases 0.61 m apart), not on
+  MolmoAct2-BimanualYAM.
 
 ## LLM agent: Qwen4-35B-A3B
 
@@ -239,3 +300,4 @@ model, not the parser.
 | Envs | uv venvs from the training repo | conda prefixes in `envs/` (`scripts/setup.sh`) |
 | lingbot env | training venv | upstream `create_train_env.sh` recipe, without mlflow |
 | SAM3 weights | copied in by hand | downloaded from ModelScope with curl |
+| Praxis-1 (yam) | not served | own `start.sh` run on a whole H100, `colosseum-praxis-yam:9117` |

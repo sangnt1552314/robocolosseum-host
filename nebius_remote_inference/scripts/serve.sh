@@ -20,7 +20,8 @@ case "$FAMILY" in
     lingbot)   ENV=$LINGBOT_ENV ;;
     g05)       ENV=$G05_ENV ;;
     sam3)      ENV=$SAM3_ENV ;;
-    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05, sam3)" >&2; exit 1 ;;
+    praxis)    ENV=$PRAXIS_ENV ;;
+    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05, sam3, praxis)" >&2; exit 1 ;;
 esac
 [ -x "$ENV/bin/python" ] || { echo "ERROR: no env at $ENV (run scripts/setup.sh)" >&2; exit 1; }
 if [ "$FAMILY" = sam3 ]; then

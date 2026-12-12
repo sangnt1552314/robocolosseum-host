@@ -16,7 +16,6 @@ export LEROBOT_VENV="$VENVS_ROOT/lerobot-v0.6.1"  # shared with training, used r
 export LINGBOT_VENV="$VENVS_ROOT/lingbot-vla-v2"  # shared with training, used read-only
 export G05_VENV="$VENVS_ROOT/g05"                 # shared with training, used read-only
 export PI05_VENV="$DATA_ROOT/venvs/colosseum-pi05"  # inference only, built by setup.sh; on /data for the file-count limit
-export PRAXIS_VENV="$DATA_ROOT/venvs/colosseum-praxis"  # inference only, built by setup.sh praxis; on /data too
 
 export PATH="$TANSANG_ROOT/bin:$PATH"
 export UV_PYTHON_INSTALL_DIR="$TANSANG_ROOT/python"
