@@ -4,7 +4,7 @@
 # model; run it by hand to test one model. Family `sam3` starts the SAM3 segmentation server for
 # CaP-X LLMs instead (no config, no /healthz).
 #
-#   CUDA_VISIBLE_DEVICES=4 bash minghui_remote_inference/scripts/serve.sh <family> <robot> <port>
+#   CUDA_VISIBLE_DEVICES=4 bash nebius_remote_inference/scripts/serve.sh <family> <robot> <port>
 set -euo pipefail
 FAMILY=${1:?usage: serve.sh <family> <robot> <port>}
 ROBOT=${2:?usage: serve.sh <family> <robot> <port>}

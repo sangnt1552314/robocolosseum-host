@@ -3,7 +3,7 @@
 # machine reach http://<hostname>:<port>; incoming connections are forwarded to 127.0.0.1:<port>,
 # where the servers listen. Several nodes can run at once (one per robot). ts_down_all logs them
 # out, which deletes the ephemeral nodes at once so the next run gets the same names.
-# Needs TS_AUTHKEY (reusable + ephemeral auth key) in minghui_remote_inference/.env; optional
+# Needs TS_AUTHKEY (reusable + ephemeral auth key) in nebius_remote_inference/.env; optional
 # TS_API_KEY lets it delete an OFFLINE device left holding <hostname> by a killed run.
 
 TS_BIN="$TOOLS_ROOT/tailscale"

@@ -8,9 +8,9 @@
 # as $TS_PREFIX-<robot> (default colosseum-<robot>, as on NSCC/Hopper; stop those jobs
 # first, or this run joins as colosseum-<robot>-1).
 #
-#   bash minghui_remote_inference/scripts/start.sh                      # so101 + yam, default models
-#   bash minghui_remote_inference/scripts/start.sh so101                # one robot, default models
-#   bash minghui_remote_inference/scripts/start.sh so101=molmoact2:pi05 yam=groot
+#   bash nebius_remote_inference/scripts/start.sh                      # so101 + yam, default models
+#   bash nebius_remote_inference/scripts/start.sh so101                # one robot, default models
+#   bash nebius_remote_inference/scripts/start.sh so101=molmoact2:pi05 yam=groot
 #
 # Options (before the robots):
 #   --gpus 4,5,6,7  GPUs to use (default: the first $NUM_GPUS GPUs with no processes; NUM_GPUS=4)

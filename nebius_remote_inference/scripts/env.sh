@@ -4,7 +4,7 @@
 
 export TANSANG_ROOT=/home/minghui/tansang
 export HOST_ROOT="$TANSANG_ROOT/robocolosseum-host"
-export INFER_DIR="minghui_remote_inference"               # relative to $HOST_ROOT
+export INFER_DIR="nebius_remote_inference"               # relative to $HOST_ROOT
 export INFER_ENV_FILE="$HOST_ROOT/$INFER_DIR/.env"        # git-ignored: TS_AUTHKEY, HF_TOKEN, ...
 export PROJECTS_ROOT="$TANSANG_ROOT/projects"             # upstream source checkouts
 export TOOLS_ROOT="$TANSANG_ROOT/tools"                   # tailscale, ngrok, cloudflared binaries

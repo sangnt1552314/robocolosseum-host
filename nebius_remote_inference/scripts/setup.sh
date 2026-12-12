@@ -3,7 +3,7 @@
 # Everything goes under /home/minghui/tansang (see env.sh). Envs are conda prefixes made with
 # /home/minghui/miniconda3; packages are installed with uv (from the `tools` env) for speed.
 #
-#   bash minghui_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|qwen|models|tailscale|check ...]
+#   bash nebius_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|qwen|models|tailscale|check ...]
 #
 #   tools      conda env with uv + hf CLI
 #   repos      GalaxeaVLA @ 89f2322 and lingbot-vla-v2 @ be969b8 -> $PROJECTS_ROOT
@@ -14,7 +14,7 @@
 #   sam3       SAM3 server for CaP-X LLMs + sam3.pt (accepting Meta's SAM License)
 #   qwen       vLLM env for the LLM agent (scripts/start_llm.sh) + $QWEN_REPO @ $QWEN_REV
 #   models     pinned checkpoints -> $HF_HUB_CACHE and $G05_ASSETS. Private/gated repos need
-#              HF_TOKEN (env var or minghui_remote_inference/.env); without it they are skipped.
+#              HF_TOKEN (env var or nebius_remote_inference/.env); without it they are skipped.
 #   tailscale  tailscale + tailscaled binaries -> $TOOLS_ROOT/tailscale
 #   check      report anything missing that the configs or envs need
 set -euo pipefail

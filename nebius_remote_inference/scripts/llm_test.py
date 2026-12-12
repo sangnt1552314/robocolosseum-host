@@ -6,8 +6,8 @@ no tool_choice, no max_tokens and a top-level reasoning_effort, then checks for 
 call with JSON arguments, no thinking in `content`, and reasoning in its own field. Also runs a
 two-turn conversation with a role=tool result. Standard library only.
 
-    python3 minghui_remote_inference/scripts/llm_test.py                     # 127.0.0.1:9150
-    python3 minghui_remote_inference/scripts/llm_test.py --url http://colosseum-yam:9150/v1
+    python3 nebius_remote_inference/scripts/llm_test.py                     # 127.0.0.1:9150
+    python3 nebius_remote_inference/scripts/llm_test.py --url http://colosseum-yam:9150/v1
 """
 import argparse
 import base64
