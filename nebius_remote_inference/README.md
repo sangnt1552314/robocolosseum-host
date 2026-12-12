@@ -148,15 +148,15 @@ bash nebius_remote_inference/scripts/setup.sh models praxis check   # 54.4 GB ch
 
 ```bash
 tmux new -s praxis
-TS_PREFIX=colosseum-praxis BASE_PORT=9117 bash nebius_remote_inference/scripts/start.sh --gpus 2 yam=praxis
-python3 nebius_remote_inference/scripts/smoke_test.py yam 9117       # from another shell
+TS_PREFIX=colosseum-praxis BASE_PORT=9160 bash nebius_remote_inference/scripts/start.sh --gpus 2 yam=praxis
+python3 nebius_remote_inference/scripts/smoke_test.py yam 9160       # from another shell
 ```
 
-It joins the tailnet as `colosseum-praxis-yam` and serves port 9117. Loading compiles prompts of
+It joins the tailnet as `colosseum-praxis-yam` and serves port 9160. Loading compiles prompts of
 2–24 tokens (`warm_prompt_tokens`). A longer instruction compiles on its first `/act`, which can
 outlast the Policy Server's 30 s timeout.
 
-**Policy Server.** Relay `python3 policy_server_relay.py --remote http://colosseum-praxis-yam:9117 --port 9217 &`,
+**Policy Server.** Relay `python3 policy_server_relay.py --remote http://colosseum-praxis-yam:9160 --port 9260 &`,
 then add:
 
 ```yaml
@@ -167,7 +167,7 @@ then add:
   action_dim: 14
   control_hz: 30
   max_horizon: 41
-  endpoint: http://127.0.0.1:9217
+  endpoint: http://127.0.0.1:9260
   backend_options: {robot_type: yam, adapter: pi05_yam}
 ```
 
@@ -300,4 +300,4 @@ model, not the parser.
 | Envs | uv venvs from the training repo | conda prefixes in `envs/` (`scripts/setup.sh`) |
 | lingbot env | training venv | upstream `create_train_env.sh` recipe, without mlflow |
 | SAM3 weights | copied in by hand | downloaded from ModelScope with curl |
-| Praxis-1 (yam) | not served | own `start.sh` run on a whole H100, `colosseum-praxis-yam:9117` |
+| Praxis-1 (yam) | not served | own `start.sh` run on a whole H100, `colosseum-praxis-yam:9160` |

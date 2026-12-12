@@ -17,7 +17,7 @@
 #   --shared        let all robots share all GPUs instead of splitting them per robot
 #   --no-tunnel     serve on 127.0.0.1 only (no Tailscale)
 #   --dry-run       print the GPU/port plan and exit
-# BASE_PORT=9117 starts the first model there instead (one robot), to run beside another start.sh.
+# BASE_PORT=9160 starts the first model there instead (one robot), to run beside another start.sh.
 #
 # Default models: so101 molmoact2:pi05:groot:g05:lingbot:sam3 (ports 9101-9106),
 #                 yam   molmoact2:pi05:groot:lingbot:g05:sam3 (ports 9111-9116)

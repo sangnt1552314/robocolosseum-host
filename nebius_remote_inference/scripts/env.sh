@@ -37,7 +37,8 @@ export HF_HOME="$TANSANG_ROOT/cache/hf"
 export HF_HUB_CACHE="$HF_HOME/hub"
 export MODELSCOPE_CACHE="$TANSANG_ROOT/cache/modelscope"
 # LLM agent endpoint (scripts/start_llm.sh): OpenAI-compatible vLLM server, outside the VLA port ranges
-# (9101-9130 here, 9201-9230 for the laptop relays) and never 9107.
+# (9101-9130 here, 9201-9230 for the laptop relays) and never 9107. Praxis (README) is outside
+# them too: 9160 here, relay 9260 (9217 is a local GR00T worker in the Policy Server examples).
 export QWEN_REPO="Qwen/Qwen4-35B-A3B-FP8"
 export QWEN_REV=96ea0a8503cae69ab63ba4710bce595e50d2998e
 export QWEN_SERVED_NAME="qwen4-35b-a3b"
