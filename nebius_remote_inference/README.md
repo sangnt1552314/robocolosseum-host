@@ -291,6 +291,31 @@ At `low`, the model sometimes skips thinking and writes a call as plain text (`m
 no `tool_calls`): 2 in 60 samples. The raw output has no `<tool_call>` block, so this is the
 model, not the parser.
 
+## API keys: tsang-key-network
+
+A Tailscale node that does nothing but return the API keys in `nebius_remote_inference/keys.env`
+(git-ignored), so robot stations on the tailnet can fetch them instead of each keeping a copy.
+No GPU, no models; it runs beside everything else.
+
+```bash
+cp nebius_remote_inference/keys.env.example nebius_remote_inference/keys.env   # once; fill in the keys
+tmux new -s keys
+bash nebius_remote_inference/scripts/start_keys.sh
+```
+
+From any tailnet device:
+
+```bash
+curl -fsS http://tsang-key-network:9170/                  # {"HF_TOKEN": "...", "OPENAI_API_KEY": "...", ...}
+eval "$(curl -fsS http://tsang-key-network:9170/env)"     # export them into this shell
+```
+
+`HF_TOKEN` comes first. The LLM names match the Client's `llm_api_keys` (`openai: env:OPENAI_API_KEY`, ...),
+so start the Client from the shell that ran the `eval`. Edits to `keys.env` apply on the next request; lines without a
+value are left out. There is no other check: every device on the tailnet can read the keys, also
+through this server's other Tailscale names (`colosseum-<robot>:9170`), since every node here forwards
+all ports to `127.0.0.1`. The server listens on `127.0.0.1` only, never on the public address.
+
 ## Differences from NSCC
 
 | | NSCC | here |
