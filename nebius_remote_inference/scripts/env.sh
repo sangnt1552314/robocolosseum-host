@@ -92,7 +92,7 @@ model_mem_mib() {  # model_mem_mib <robot> <family>
         */g05)       echo 19000 ;;
         */lingbot)   echo 14000 ;;
         */sam3)      echo 4500 ;;
-        */praxis)    echo 78000 ;;   # upstream asks for one 80 GB GPU; not measured yet
+        */praxis)    echo 68000 ;;   # measured 62.4 GB loaded, 66.5 GB peak under /act (H100)
         *)           echo 16000 ;;
     esac
 }

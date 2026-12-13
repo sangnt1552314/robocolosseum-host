@@ -148,15 +148,20 @@ bash nebius_remote_inference/scripts/setup.sh models praxis check   # 54.4 GB ch
 
 ```bash
 tmux new -s praxis
-TS_PREFIX=colosseum-praxis BASE_PORT=9160 bash nebius_remote_inference/scripts/start.sh --gpus 2 yam=praxis
+BASE_PORT=9160 bash nebius_remote_inference/scripts/start.sh --no-tunnel --gpus 0 yam=praxis
 python3 nebius_remote_inference/scripts/smoke_test.py yam 9160       # from another shell
 ```
 
-It joins the tailnet as `colosseum-praxis-yam` and serves port 9160. Loading compiles prompts of
+Stop it with Ctrl-C in tmux `praxis` (`tmux attach -t praxis`); restart with the same command.
+
+`--no-tunnel` serves on 127.0.0.1:9160 only and joins no tailnet node of its own. The
+`colosseum-yam` node of the main `start.sh` run forwards every port to 127.0.0.1, so the Policy
+Server reaches Praxis at `http://colosseum-yam:9160`. That needs the main run up; without
+`--no-tunnel` it would join as a separate `colosseum-yam-1` (or `$TS_PREFIX-yam`). Loading compiles prompts of
 2–24 tokens (`warm_prompt_tokens`). A longer instruction compiles on its first `/act`, which can
 outlast the Policy Server's 30 s timeout.
 
-**Policy Server.** Relay `python3 policy_server_relay.py --remote http://colosseum-praxis-yam:9160 --port 9260 &`,
+**Policy Server.** Relay `python3 policy_server_relay.py --remote http://colosseum-yam:9160 --port 9260 &`,
 then add:
 
 ```yaml
@@ -176,7 +181,8 @@ request. The request's `num_steps` is ignored (2 Euler steps, `sampler` in `conf
 
 **Before robot trials:**
 
-- Measure GPU memory and `/act` latency, then replace the 78 GB guess in `model_mem_mib`.
+- Measured on an H100: 62.4 GB after load, 66.5 GB peak (`model_mem_mib` 68000); ready in 75–98 s;
+  `/act` 0.15–0.23 s after the first call.
 - Check that our joint convention matches the Menagerie model. FK at the home pose should put the
   grasp sites above the table, in front of the bases.
 - Check that `left` is the arm on the +y side.
@@ -325,4 +331,4 @@ all ports to `127.0.0.1`. The server listens on `127.0.0.1` only, never on the p
 | Envs | uv venvs from the training repo | conda prefixes in `envs/` (`scripts/setup.sh`) |
 | lingbot env | training venv | upstream `create_train_env.sh` recipe, without mlflow |
 | SAM3 weights | copied in by hand | downloaded from ModelScope with curl |
-| Praxis-1 (yam) | not served | own `start.sh` run on a whole H100, `colosseum-praxis-yam:9160` |
+| Praxis-1 (yam) | not served | own `start.sh --no-tunnel` run on a whole H100, `colosseum-yam:9160` |
