@@ -232,7 +232,7 @@ The Policy Server reaches it at `http://colosseum-yam:9161`, as Praxis. Requests
 rejected chunks in a row can take over a minute, so give the relay more time:
 
 ```bash
-python3 nebius_remote_inference/policy_server_relay.py --remote http://colosseum-yam:9161 --port 9261 --timeout 120
+python3 nebius_remote_inference/policy_server_relay.py --remote http://colosseum-yam:9161 --port 9161 --timeout 120
 ```
 
 **Before robot trials:**
