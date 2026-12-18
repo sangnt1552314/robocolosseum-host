@@ -201,10 +201,13 @@ the yam joint contract:
   (`RigCalibration`) over the I2RT YAM URDF, using the rig profile `configs/yam/optimist_rig.json`
 - returns the first 45 of the 90 predicted rows (1.5 s at 30 Hz), as upstream's rig client runs them
 - rejects a chunk that upstream's checks reject (no IK solution, past a URDF limit, a jump), samples again
-  up to 3 times, then answers 500 and the trial ends
+  up to 20 times as upstream's rig client, then answers 500 and the trial ends (upstream pauses instead)
 - the model needs 1.5 s of camera and pose history. With `adapter: optimist_yam` on the Policy Server,
   the Client sends it as `history` (layout in `colosseum_server.py`). Without it (the first request of a
   trial, or another adapter) the current frame is repeated and the model sees a still scene
+- camera frames arrive as JPEG, at the Client's `jpeg_quality`. Use 90, upstream's default for its JPEG
+  option. On 25 station requests the loss at the model input was 44.1 dB PSNR (upstream's H.264 setting:
+  45.1 dB), and actions changed no more than between two samples on raw frames (tested at 85 and 95)
 
 **Setup** (once). Accept the terms of `CMU-AIRe/Optimist` and `Lightricks/LTX-2.5-Diffusers` with the
 `HF_TOKEN` account first:
@@ -225,20 +228,23 @@ Stop with Ctrl-C in tmux `optimist`. Measured on an H100: ready in ~4 min (the f
 ~2.5 min more; compiled code is kept in `cache/optimist/jax`); JAX takes 92% of the GPU (75 GB,
 `serve.sh`); `/act` ~1.1 s.
 
-The Policy Server reaches it at `http://colosseum-yam:9161`, as Praxis. Requests are larger and a rejected
-chunk takes longer, so give the relay more time:
+The Policy Server reaches it at `http://colosseum-yam:9161`, as Praxis. Requests are larger and 20
+rejected chunks in a row can take over a minute, so give the relay more time:
 
 ```bash
-python3 nebius_remote_inference/policy_server_relay.py --remote http://colosseum-yam:9161 --port 9261 --timeout 90
+python3 nebius_remote_inference/policy_server_relay.py --remote http://colosseum-yam:9161 --port 9261 --timeout 120
 ```
 
 **Before robot trials:**
 
 - Measure the rig: `optimist_rig.json` uses upstream's YAM example (grasp point 0.136 m along
   `link_6`, right base 0.75 m to the right of the left one).
-- The all-zero YAM pose is an IK singularity: every chunk from there is rejected. Start trials from a
-  bent pose (`start_poses` in the Client's YAM config). The server's own warm-up uses that pose, so
-  `Warm-up 3 chunks rejected ...` at startup is normal.
+- The all-zero YAM pose is an IK singularity: every chunk from there is rejected. Start trials from
+  Optimist's own YAM home pose, `[0, 1.134464, 1.396263, -1.570796, 0, 0]` per arm with the grippers open
+  (`_YAM_HOME_JOINTS` in upstream's `yam_policy_test.py`; `start_poses` in the Client's YAM config). The
+  server's own warm-up uses the same pose.
+- Not done here, though upstream's YAM rig does it: the planner that rewrites the task as short "Now/Next"
+  steps (the task text is sent as the one "Now" step), and the 5 cm gripper sweep before the first request.
 - Watch stderr for `optimist: rejected chunk: ...`.
 - Disk: the package, LTX files and env take ~115 GB.
 

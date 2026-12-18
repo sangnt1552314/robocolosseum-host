@@ -13,8 +13,8 @@ I2RT YAM URDF), driven by a rig profile (``rig``, upstream's ``rigs/*.json`` for
   (1 = open), so the calibration endpoints are closed 0 and open 1.
 * actions: the first ``runtime.max_horizon`` rows are solved from the current joints by upstream's
   IK and checked as its rig client checks them (every step solved, within the URDF limits, no
-  jump). A chunk that fails is sampled again, up to ``ATTEMPTS`` times, then the request fails
-  with ``RejectedChunk``. The all-zero YAM pose is a singularity where every step fails.
+  jump). A chunk that fails is sampled again, 20 times as in upstream's client, then the request
+  fails with ``RejectedChunk``. The all-zero YAM pose is a singularity where every step fails.
 * history: Optimist needs 1.5 s of measured camera and pose history. The Client sends all 45 past
   states and 16 past frames per camera, at the steps Optimist samples. They are timed by control
   step: the arms hold still while a request is pending. The first request of a trial has no
@@ -45,11 +45,13 @@ from robocolosseum.policies.base import BasePolicyAdapter
 ROLES = ("top", "left_wrist", "right_wrist")
 FPS = 30.0
 HISTORY_STEPS = 45  # the 1.5 s window
-ATTEMPTS = 3
-LIMIT_TOLERANCE = 0.1  # rad
+REJECTED_CHUNK_RETRIES = 20  # upstream's --rejected-chunk-retries
 
 
 class OptimistAdapter(BasePolicyAdapter):
+    # Upstream's YAM home pose (_YAM_HOME_JOINTS in its yam_policy_test.py), grippers open.
+    warm_up_state = np.array([0, 1.134464, 1.396263, -1.570796, 0, 0, 1] * 2, dtype=np.float32)
+
     def __init__(self, config: AppConfig) -> None:
         self.policy_cfg = config.policy
         opts = self.policy_cfg.options
@@ -75,12 +77,12 @@ class OptimistAdapter(BasePolicyAdapter):
             cache_dir=self.cache_dir,
             local_files_only=True,
         )
-        self.calibration = RigCalibration(self.rig, gripper_closed=(0.0, 0.0), gripper_open=(1.0, 1.0))
+        # The bridge is what upstream's rig client uses. RigCalibration's own wrappers refuse a joint read
+        # slightly past a URDF limit, which the rig client accepts.
+        self.bridge = RigCalibration(self.rig, gripper_closed=(0.0, 0.0), gripper_open=(1.0, 1.0))._bridge
         self.history = ObservationHistory(self.runtime.metadata)
 
     def predict(self, observation: Any) -> np.ndarray:
-        import cv2
-
         joints = np.array(observation.state.joints, dtype=np.float32).reshape(-1)
         if joints.size != 14:
             raise ValueError(f"state has {joints.size} values, expected 14")
@@ -92,9 +94,9 @@ class OptimistAdapter(BasePolicyAdapter):
         if observation.history:
             past = observation.history["state"]
             for field in self.image_fields:
-                for lag, jpeg in observation.history["images"][field].items():
-                    frames.setdefault(lag, {})[field] = cv2.imdecode(jpeg, cv2.IMREAD_COLOR)[..., ::-1]
-        states = self._onto_limits(np.vstack([past, joints]).astype(np.float32))
+                for lag, image in observation.history["images"][field].items():
+                    frames.setdefault(lag, {})[field] = image
+        states = np.vstack([past, joints]).astype(np.float32)
 
         self.history.reset()
         for step, state in enumerate(states):
@@ -102,7 +104,7 @@ class OptimistAdapter(BasePolicyAdapter):
             frame = frames[min(frames, key=lambda sent: abs(sent - lag))]
             tick: dict[str, Any] = {
                 "timestamp": np.array([step / FPS], dtype=np.float64),
-                "observation.state": self.calibration.request_state(state).astype(np.float32)[None],
+                "observation.state": self.bridge.request_state(state).astype(np.float32),
                 "task": [observation.instruction.strip()],
             }
             if self.next_task:
@@ -111,19 +113,11 @@ class OptimistAdapter(BasePolicyAdapter):
                 tick[f"observation.images.{role}"] = np.ascontiguousarray(frame[field].transpose(2, 0, 1))[None]
             self.history.append(tick)
 
-        for _ in range(ATTEMPTS):  # each call draws a new sample
-            actions = np.array(self.runtime.predict(self.history.request())["actions"][: self.horizon], dtype=np.float32)
-            actions[:, 18:] = np.clip(actions[:, 18:], 0.0, 1.0)
-            try:
-                return self.calibration.joint_targets(actions, states[-1])
-            except ValueError as exc:
-                problem = exc
-                print(f"optimist: rejected chunk: {problem}", file=sys.stderr)
-        raise RejectedChunk(f"{ATTEMPTS} chunks rejected, the last one: {problem}")
-
-    def _onto_limits(self, states: np.ndarray) -> np.ndarray:
-        """Move joints read slightly past a URDF limit (sag, motor zero) back onto it, and grippers into [0, 1].
-        Upstream refuses any reading outside, which still happens beyond ``LIMIT_TOLERANCE``."""
-        lower, upper = self.calibration._bridge.arms.joint_limits.T
-        inside = np.clip(states, np.tile(np.r_[lower + 1e-5, 0], 2), np.tile(np.r_[upper - 1e-5, 1], 2))
-        return np.where(np.abs(inside - states) <= LIMIT_TOLERANCE, inside, states).astype(np.float32)
+        for _ in range(1 + REJECTED_CHUNK_RETRIES):  # each call draws a new sample
+            actions = self.runtime.predict(self.history.request())["actions"][: self.horizon]
+            chunk = self.bridge.decode(actions, states[-1])
+            if not chunk.problem:
+                chunk.targets[:, [6, 13]] = np.clip(chunk.targets[:, [6, 13]], 0.0, 1.0)
+                return chunk.targets
+            print(f"optimist: rejected chunk: {chunk.problem}", file=sys.stderr)
+        raise RejectedChunk(f"{1 + REJECTED_CHUNK_RETRIES} chunks rejected, the last one: {chunk.problem}")

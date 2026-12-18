@@ -19,8 +19,8 @@ state and slow down ~10x on a new thread):
 yam requests may also carry ``history``, the last control steps before this one (used by Optimist):
 ``state`` (steps, 14), oldest first, and ``images`` {field: {steps ago: JPEG bytes}}.
 
-Images are uint8 RGB (H, W, 3) at native resolution; the model's processor
-resizes them. Each action row is an absolute joint target in the state layout.
+Images are uint8 RGB (H, W, 3) at native resolution, or the bytes of a JPEG (1-D); the model's
+processor resizes them. Each action row is an absolute joint target in the state layout.
 The adapter sees every image under its request field name, plus
 ``joints`` / ``gripper`` (yam: the whole 14-value state as ``joints``).
 """
@@ -63,10 +63,19 @@ def decode(value):
     ).reshape(value["shape"])
 
 
+def decode_image(value):
+    image = decode(value)
+    if image.ndim == 1:  # the bytes of a JPEG
+        import cv2
+
+        image = cv2.imdecode(image, cv2.IMREAD_COLOR)[..., ::-1]
+    return image
+
+
 def decode_history(history):
     return history and {
         "state": decode(history["state"]),
-        "images": {field: {int(lag): decode(jpeg) for lag, jpeg in frames.items()}
+        "images": {field: {int(lag): decode_image(jpeg) for lag, jpeg in frames.items()}
                    for field, frames in history["images"].items()},
     }
 
@@ -166,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             received = time.perf_counter()
             robot = self.server.robot
-            images = {name: decode(req[name]) for name in ROBOTS[robot][0]}
+            images = {name: decode_image(req[name]) for name in ROBOTS[robot][0]}
             state = decode(req["state"])
             # One inference at a time, always on the model's own thread (see the module docstring).
             infer_start, actions = self.server.model_thread.submit(
@@ -215,7 +224,7 @@ def main():
     model_thread = ThreadPoolExecutor(max_workers=1, thread_name_prefix="model")
     try:
         result = model_thread.submit(act, policy, config, args.robot, images,
-                                     np.zeros(dim, np.float32), "warm up").result().shape
+                                     getattr(policy, "warm_up_state", np.zeros(dim, np.float32)), "warm up").result().shape
     except RejectedChunk as exc:  # the model ran; blank images may well ask for an unreachable motion
         result = exc
     print(f"Warm-up {result} in {time.perf_counter() - start:.3f}s", flush=True)

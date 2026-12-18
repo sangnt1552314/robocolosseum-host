@@ -44,7 +44,7 @@ def main() -> int:
     body = {c: enc(os.urandom(480 * 640 * 3), "|u1", [480, 640, 3]) for c in cams}
     state = [0.0] * sdim
     if args.robot == "yam":
-        state = [0.0, 1.05, 1.05, -0.52, 0.0, 0.0, 1.0] * 2  # bent (all-zero has no IK), grippers open
+        state = [0.0, 1.134464, 1.396263, -1.570796, 0.0, 0.0, 1.0] * 2  # Optimist's YAM home pose, grippers open
     body.update(state=enc(struct.pack(f"<{sdim}f", *state), "<f4", [sdim]),
                 instruction="pick up the cube", num_steps=10)
     data = json.dumps(body).encode()
