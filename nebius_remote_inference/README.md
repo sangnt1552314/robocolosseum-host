@@ -199,9 +199,12 @@ the yam joint contract:
 
 - joints -> grasp poses and the 90 x 20 action chunk -> joints with upstream's own FK/IK
   (`RigCalibration`) over the I2RT YAM URDF, using the rig profile `configs/yam/optimist_rig.json`
-- returns 90 rows at 30 Hz (3 s)
-- the model wants 1.5 s of camera and pose history; each `/act` carries one frame, which is repeated
-  to fill it, so it sees a still scene with no recent motion
+- returns the first 45 of the 90 predicted rows (1.5 s at 30 Hz), as upstream's rig client runs them
+- rejects a chunk that upstream's checks reject (no IK solution, past a URDF limit, a jump), samples again
+  up to 3 times, then answers 500 and the trial ends
+- the model needs 1.5 s of camera and pose history. With `adapter: optimist_yam` on the Policy Server,
+  the Client sends it as `history` (layout in `colosseum_server.py`). Without it (the first request of a
+  trial, or another adapter) the current frame is repeated and the model sees a still scene
 
 **Setup** (once). Accept the terms of `CMU-AIRe/Optimist` and `Lightricks/LTX-2.5-Diffusers` with the
 `HF_TOKEN` account first:
@@ -218,17 +221,25 @@ BASE_PORT=9161 bash nebius_remote_inference/scripts/start.sh --no-tunnel --gpus 
 python3 nebius_remote_inference/scripts/smoke_test.py yam 9161      # from another shell
 ```
 
-Stop with Ctrl-C in tmux `optimist`. The Policy Server reaches it at `http://colosseum-yam:9161`, as
-Praxis. Measured on an H100: ready in ~4 min (the first start compiles for ~2.5 min more; compiled
-code is kept in `cache/optimist/jax`); JAX takes 92% of the GPU (75 GB, `serve.sh`); `/act` ~1.1 s.
+Stop with Ctrl-C in tmux `optimist`. Measured on an H100: ready in ~4 min (the first start compiles for
+~2.5 min more; compiled code is kept in `cache/optimist/jax`); JAX takes 92% of the GPU (75 GB,
+`serve.sh`); `/act` ~1.1 s.
+
+The Policy Server reaches it at `http://colosseum-yam:9161`, as Praxis. Requests are larger and a rejected
+chunk takes longer, so give the relay more time:
+
+```bash
+python3 nebius_remote_inference/policy_server_relay.py --remote http://colosseum-yam:9161 --port 9261 --timeout 90
+```
 
 **Before robot trials:**
 
 - Measure the rig: `optimist_rig.json` uses upstream's YAM example (grasp point 0.136 m along
   `link_6`, right base 0.75 m to the right of the left one).
-- The all-zero YAM pose is an IK singularity: from there most steps don't converge and `/act`
-  takes ~15 s. Upstream rejects such a chunk; the adapter keeps the best-effort joints and logs
-  `optimist: IK found no joint solution ...` on stderr. Start trials from a bent pose.
+- The all-zero YAM pose is an IK singularity: every chunk from there is rejected. Start trials from a
+  bent pose (`start_poses` in the Client's YAM config). The server's own warm-up uses that pose, so
+  `Warm-up 3 chunks rejected ...` at startup is normal.
+- Watch stderr for `optimist: rejected chunk: ...`.
 - Disk: the package, LTX files and env take ~115 GB.
 
 ## LLM agent: Qwen4-35B-A3B

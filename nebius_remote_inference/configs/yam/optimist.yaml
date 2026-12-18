@@ -4,7 +4,7 @@
 # Not a MolmoAct2-BimanualYAM fine-tune: trained on CMU's rigs, so this rig is out of its distribution.
 # End-effector model: upstream's RigCalibration does FK of the joints and IK of the 90 x 20 chunk
 # over the I2RT YAM URDF (optimist_rig.json), so the robot keeps 14-D absolute joint targets.
-# Needs 1.5 s of camera history; each /act carries one frame, which is repeated to fill it.
+# Needs 1.5 s of camera and pose history, which the Client sends (Policy Server adapter: optimist_yam).
 # One candidate, no value scoring; upstream tested on a 96 GB GPU.
 policy:
   name: optimist
@@ -17,7 +17,6 @@ policy:
     left_cam: left_wrist
     right_cam: right_wrist
   seed: 0
-  history_ticks: 47        # 1.53 s at 30 Hz (the window is 1.5 s)
 
 runtime:
-  max_horizon: 90
+  max_horizon: 45          # of 90 predicted rows, as upstream's rig client (--actions-per-chunk)

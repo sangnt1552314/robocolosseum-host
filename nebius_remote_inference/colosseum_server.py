@@ -16,6 +16,9 @@ state and slow down ~10x on a new thread):
     so101   external_cam, wrist_cam            state/action: 5 joints (deg), gripper [0, 100]
     yam     top_cam, left_cam, right_cam       state/action: left 6 + gripper, right 6 + gripper
 
+yam requests may also carry ``history``, the last control steps before this one (used by Optimist):
+``state`` (steps, 14), oldest first, and ``images`` {field: {steps ago: JPEG bytes}}.
+
 Images are uint8 RGB (H, W, 3) at native resolution; the model's processor
 resizes them. Each action row is an absolute joint target in the state layout.
 The adapter sees every image under its request field name, plus
@@ -41,6 +44,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
+from nebius_remote_inference.policies import RejectedChunk  # noqa: E402
 from nebius_remote_inference.policies.registry import create_local_policy, has_local_policy  # noqa: E402
 from robocolosseum.config import load_app_config  # noqa: E402
 from robocolosseum.policies.registry import create_policy  # noqa: E402
@@ -59,6 +63,14 @@ def decode(value):
     ).reshape(value["shape"])
 
 
+def decode_history(history):
+    return history and {
+        "state": decode(history["state"]),
+        "images": {field: {int(lag): decode(jpeg) for lag, jpeg in frames.items()}
+                   for field, frames in history["images"].items()},
+    }
+
+
 def load(config_path, checkpoint, device):
     config = load_app_config(config_path)
     if checkpoint:
@@ -71,7 +83,7 @@ def load(config_path, checkpoint, device):
     return policy, config
 
 
-def act(policy, config, robot, images, state, instruction, num_steps=None):
+def act(policy, config, robot, images, state, instruction, num_steps=None, history=None):
     if num_steps is not None and hasattr(policy, "num_steps"):
         policy.num_steps = int(num_steps)  # denoising steps, for adapters that expose it
     dim = ROBOTS[robot][1]
@@ -81,6 +93,7 @@ def act(policy, config, robot, images, state, instruction, num_steps=None):
     single_arm = robot != "yam"
     observation = SimpleNamespace(
         instruction=instruction,
+        history=history,
         state=SimpleNamespace(
             **images,
             joints=state[:-1] if single_arm else state,
@@ -158,7 +171,8 @@ class Handler(BaseHTTPRequestHandler):
             # One inference at a time, always on the model's own thread (see the module docstring).
             infer_start, actions = self.server.model_thread.submit(
                 timed_act, self.server.policy, self.server.config, robot, images, state,
-                req["instruction"], req.get("num_steps")).result()
+                req["instruction"], req.get("num_steps"),
+                decode_history(req.get("history"))).result()
             done = time.perf_counter()
             # upload = request body arriving over the network; wait = queued behind another
             # client's inference; infer = model.
@@ -199,9 +213,12 @@ def main():
     images = {name: np.zeros((480, 640, 3), dtype=np.uint8) for name in fields}
     start = time.perf_counter()
     model_thread = ThreadPoolExecutor(max_workers=1, thread_name_prefix="model")
-    actions = model_thread.submit(act, policy, config, args.robot, images,
-                                  np.zeros(dim, np.float32), "warm up").result()
-    print(f"Warm-up {actions.shape} in {time.perf_counter() - start:.3f}s", flush=True)
+    try:
+        result = model_thread.submit(act, policy, config, args.robot, images,
+                                     np.zeros(dim, np.float32), "warm up").result().shape
+    except RejectedChunk as exc:  # the model ran; blank images may well ask for an unreachable motion
+        result = exc
+    print(f"Warm-up {result} in {time.perf_counter() - start:.3f}s", flush=True)
 
     Handler.timeout = args.read_timeout
     server = ThreadingHTTPServer((args.host, args.port), Handler)
