@@ -22,6 +22,8 @@ export G05_ENV="$ENVS_ROOT/g05"                   # projects/GalaxeaVLA @ 89f232
 export SAM3_ENV="$ENVS_ROOT/sam3"                 # SAM3 segmentation server for CaP-X LLMs
 export QWEN_ENV="$ENVS_ROOT/vllm-qwen4"           # vLLM (nightly @ QWEN_VLLM_SHA) for the LLM agent
 export PRAXIS_ENV="$ENVS_ROOT/praxis"             # projects/praxis-1-oss @ 2042edf, torch 2.13 + CUDA 13
+export OPTIMIST_ENV="$ENVS_ROOT/optimist"         # projects/Optimist @ 2cb8a0e, optimist-robotics (JAX + CUDA 13)
+export OPTIMIST_CACHE="$TANSANG_ROOT/cache/optimist"  # converted LTX-2.5 assets (scripts.release.ltx_assets)
 
 export PATH="$TOOLS_ENV/bin:$PATH"
 # Ignore ~/.local/lib/python3.*: it has huggingface_hub 2.x (from the user-wide hf CLI), which
@@ -93,6 +95,7 @@ model_mem_mib() {  # model_mem_mib <robot> <family>
         */lingbot)   echo 14000 ;;
         */sam3)      echo 4500 ;;
         */praxis)    echo 68000 ;;   # measured 62.4 GB loaded, 66.5 GB peak under /act (H100)
+        */optimist)  echo 78000 ;;   # JAX preallocates 92% of an H100 (serve.sh): 75.3 GB measured
         *)           echo 16000 ;;
     esac
 }

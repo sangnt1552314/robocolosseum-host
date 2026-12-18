@@ -1,0 +1,23 @@
+# yam — CMU-AIRe/Optimist @ 6670ff0ff292b6f6ed653d32a97a7099605aa971 (gated, LTX-2.x Community License).
+# Video-model policy on LTX-2.5 (JAX), run with upstream's native runtime
+# (github.com/MaxSobolMark/Optimist @ 2cb8a0e5218f596976bb534ec1f05a34437a6fd2; setup.sh optimist).
+# Not a MolmoAct2-BimanualYAM fine-tune: trained on CMU's rigs, so this rig is out of its distribution.
+# End-effector model: upstream's RigCalibration does FK of the joints and IK of the 90 x 20 chunk
+# over the I2RT YAM URDF (optimist_rig.json), so the robot keeps 14-D absolute joint targets.
+# Needs 1.5 s of camera history; each /act carries one frame, which is repeated to fill it.
+# One candidate, no value scoring; upstream tested on a 96 GB GPU.
+policy:
+  name: optimist
+  checkpoint: /home/minghui/tansang/cache/hf/hub/models--CMU-AIRe--Optimist/snapshots/6670ff0ff292b6f6ed653d32a97a7099605aa971
+  device: cuda
+  cache_dir: /home/minghui/tansang/cache/optimist
+  rig: /home/minghui/tansang/robocolosseum-host/nebius_remote_inference/configs/yam/optimist_rig.json
+  image_fields:
+    top_cam: top
+    left_cam: left_wrist
+    right_cam: right_wrist
+  seed: 0
+  history_ticks: 47        # 1.53 s at 30 Hz (the window is 1.5 s)
+
+runtime:
+  max_horizon: 90

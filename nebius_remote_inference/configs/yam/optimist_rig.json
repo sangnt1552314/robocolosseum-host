@@ -1,0 +1,15 @@
+{
+  "_about": "Rig profile for policies/optimist.py (upstream apps/planner_harness/rigs format; only name and arms are read). Arms from upstream rigs/yam_example.json @ 2cb8a0e: stock linear gripper (grasp point 0.136 m along link_6), right base 0.75 m to the right of the left one. Measure both on the Colosseum rig.",
+  "name": "colosseum_yam",
+  "arms": {
+    "name": "yam",
+    "urdf": "/home/minghui/tansang/projects/Optimist/third_party/i2rt_yam/yam.urdf",
+    "base_link": "base_link",
+    "tip_link": "link_6",
+    "grasp_point_in_tip": [0.0, 0.0, 0.136],
+    "approach_in_tip": [0.0, 0.0, 1.0],
+    "jaw_in_tip": [1.0, 0.0, 0.0],
+    "left_base": {"position": [0.0, 0.0, 0.0]},
+    "right_base": {"position": [0.0, -0.75, 0.0]}
+  }
+}

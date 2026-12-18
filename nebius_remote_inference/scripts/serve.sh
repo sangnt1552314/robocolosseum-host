@@ -21,7 +21,8 @@ case "$FAMILY" in
     g05)       ENV=$G05_ENV ;;
     sam3)      ENV=$SAM3_ENV ;;
     praxis)    ENV=$PRAXIS_ENV ;;
-    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05, sam3, praxis)" >&2; exit 1 ;;
+    optimist)  ENV=$OPTIMIST_ENV ;;
+    *) echo "ERROR: unknown family '$FAMILY' (molmoact2, pi05, groot, lingbot, g05, sam3, praxis, optimist)" >&2; exit 1 ;;
 esac
 [ -x "$ENV/bin/python" ] || { echo "ERROR: no env at $ENV (run scripts/setup.sh)" >&2; exit 1; }
 if [ "$FAMILY" = sam3 ]; then
@@ -39,6 +40,17 @@ echo "$FAMILY/$ROBOT: 127.0.0.1:$PORT on GPU ${CUDA_VISIBLE_DEVICES:-all}, logs 
 # DUMP_REQUESTS=1: save every request + reply to $LOG_DIR/requests.<run>/ for offline replay.
 if [ "${DUMP_REQUESTS:-}" = 1 ]; then export DUMP_REQUESTS="$LOG_DIR/requests.$RUN"; fi
 
+# JAX preallocates 75% of the GPU by default (60 GB on an H100); Optimist needs ~62 GB (upstream gives it
+# 65% of a 96 GB GPU), so let it take 92%. The server owns the whole GPU (start.sh --gpus).
+[ "$FAMILY" != optimist ] || export XLA_PYTHON_CLIENT_MEM_FRACTION=${XLA_PYTHON_CLIENT_MEM_FRACTION:-0.92}
+# Optimist's first prediction compiles for ~2 min; keep the compiled code (upstream docs/release/lerobot.md).
+# The cache holds executable code: keep it private (700).
+if [ "$FAMILY" = optimist ]; then
+    export JAX_COMPILATION_CACHE_DIR="$TANSANG_ROOT/cache/optimist/jax" JAX_ENABLE_COMPILATION_CACHE=1 \
+        JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=0 JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES=-1 \
+        JAX_PERSISTENT_CACHE_ENABLE_XLA_CACHES=xla_gpu_per_fusion_autotune_cache_dir
+    install -d -m 700 "$JAX_COMPILATION_CACHE_DIR"
+fi
 # Run offline from the local snapshots named in the configs.
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1
 {

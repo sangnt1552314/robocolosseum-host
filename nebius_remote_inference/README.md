@@ -190,6 +190,47 @@ request. The request's `num_steps` is ignored (2 Euler steps, `sampler` in `conf
 - It was trained on Runway's rig (1920×1200 cameras, bases 0.61 m apart), not on
   MolmoAct2-BimanualYAM.
 
+## Optimist (yam)
+
+`CMU-AIRe/Optimist` (revision `6670ff0f`, gated, LTX-2.x Community License) is a two-arm policy on
+the LTX-2.5 video model (JAX). `policies/optimist.py` runs upstream's native runtime
+(github.com/MaxSobolMark/Optimist @ `2cb8a0e`) with one candidate and no value scoring, and keeps
+the yam joint contract:
+
+- joints -> grasp poses and the 90 x 20 action chunk -> joints with upstream's own FK/IK
+  (`RigCalibration`) over the I2RT YAM URDF, using the rig profile `configs/yam/optimist_rig.json`
+- returns 90 rows at 30 Hz (3 s)
+- the model wants 1.5 s of camera and pose history; each `/act` carries one frame, which is repeated
+  to fill it, so it sees a still scene with no recent motion
+
+**Setup** (once). Accept the terms of `CMU-AIRe/Optimist` and `Lightricks/LTX-2.5-Diffusers` with the
+`HF_TOKEN` account first:
+
+```bash
+bash nebius_remote_inference/scripts/setup.sh optimist   # envs/optimist, 72.2 GB package, LTX-2.5 files, CPU conversion
+```
+
+**Start** on a whole free H100, in its own tmux session:
+
+```bash
+tmux new -s optimist
+BASE_PORT=9161 bash nebius_remote_inference/scripts/start.sh --no-tunnel --gpus 1 yam=optimist
+python3 nebius_remote_inference/scripts/smoke_test.py yam 9161      # from another shell
+```
+
+Stop with Ctrl-C in tmux `optimist`. The Policy Server reaches it at `http://colosseum-yam:9161`, as
+Praxis. Measured on an H100: ready in ~4 min (the first start compiles for ~2.5 min more; compiled
+code is kept in `cache/optimist/jax`); JAX takes 92% of the GPU (75 GB, `serve.sh`); `/act` ~1.1 s.
+
+**Before robot trials:**
+
+- Measure the rig: `optimist_rig.json` uses upstream's YAM example (grasp point 0.136 m along
+  `link_6`, right base 0.75 m to the right of the left one).
+- The all-zero YAM pose is an IK singularity: from there most steps don't converge and `/act`
+  takes ~15 s. Upstream rejects such a chunk; the adapter keeps the best-effort joints and logs
+  `optimist: IK found no joint solution ...` on stderr. Start trials from a bent pose.
+- Disk: the package, LTX files and env take ~115 GB.
+
 ## LLM agent: Qwen4-35B-A3B
 
 `Qwen/Qwen4-35B-A3B-FP8` (official FP8, revision `96ea0a85`) is served with vLLM as an
@@ -332,3 +373,4 @@ all ports to `127.0.0.1`. The server listens on `127.0.0.1` only, never on the p
 | lingbot env | training venv | upstream `create_train_env.sh` recipe, without mlflow |
 | SAM3 weights | copied in by hand | downloaded from ModelScope with curl |
 | Praxis-1 (yam) | not served | own `start.sh --no-tunnel` run on a whole H100, `colosseum-yam:9160` |
+| Optimist (yam) | not served | own `start.sh --no-tunnel` run on a whole H100, `colosseum-yam:9161` |

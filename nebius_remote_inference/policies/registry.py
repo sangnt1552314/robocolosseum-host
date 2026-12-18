@@ -26,6 +26,7 @@ LOCAL_POLICY_REGISTRY: dict[str, str] = {
     "pi05": "nebius_remote_inference.policies.pi05:Pi05Adapter",  # LeRobot pi0.5 fine-tunes with saved processors (so101, yam)
     "groot": "nebius_remote_inference.policies.groot:GrootLeRobotAdapter",  # LeRobot GR00T N1.7 fine-tunes (so101, yam)
     "praxis": "nebius_remote_inference.policies.praxis:PraxisAdapter",  # runwayml/praxis-1-yam (EE policy, FK/IK to joints)
+    "optimist": "nebius_remote_inference.policies.optimist:OptimistAdapter",  # CMU-AIRe/Optimist (EE policy, upstream FK/IK)
 }
 
 

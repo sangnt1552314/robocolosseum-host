@@ -3,7 +3,7 @@
 # Everything goes under /home/minghui/tansang (see env.sh). Envs are conda prefixes made with
 # /home/minghui/miniconda3; packages are installed with uv (from the `tools` env) for speed.
 #
-#   bash nebius_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|qwen|praxis|models|tailscale|check ...]
+#   bash nebius_remote_inference/scripts/setup.sh [all|tools|repos|lerobot|pi05|lingbot|g05|sam3|qwen|praxis|optimist|models|tailscale|check ...]
 #
 #   tools      conda env with uv + hf CLI
 #   repos      GalaxeaVLA @ 89f2322 and lingbot-vla-v2 @ be969b8 -> $PROJECTS_ROOT
@@ -15,6 +15,8 @@
 #   qwen       vLLM env for the LLM agent (scripts/start_llm.sh) + $QWEN_REPO @ $QWEN_REV
 #   praxis     praxis-1-oss @ 2042edf + the Menagerie YAM model -> $PROJECTS_ROOT, and the praxis env
 #              (torch 2.13 + CUDA 13; causal-conv1d is built with nvcc from $PRAXIS_CUDA_HOME)
+#   optimist   Optimist @ 2cb8a0e -> $PROJECTS_ROOT, the optimist env (optimist-robotics, JAX + CUDA 13),
+#              and CMU-AIRe/Optimist + LTX-2.5 (both gated: HF_TOKEN) prepared into $OPTIMIST_CACHE
 #   models     pinned checkpoints -> $HF_HUB_CACHE and $G05_ASSETS. Private/gated repos need
 #              HF_TOKEN (env var or nebius_remote_inference/.env); without it they are skipped.
 #   tailscale  tailscale + tailscaled binaries -> $TOOLS_ROOT/tailscale
@@ -35,6 +37,8 @@ WAN22_REV=921dbaf3f1674a56f47e83fb80a34bac8a8f203e         # Wan-AI/Wan2.2-TI2V-
 QWEN35_2B_REV=15852e8c16360a2fea060d615a32b45270f8a8fc     # Qwen/Qwen3.5-2B (Praxis text encoder)
 MENAGERIE_SHA=62ab00f2bc44f6f20c1c9b7a13f3fb1dd41a4e35     # praxis_sim.assets.MENAGERIE_COMMIT
 PRAXIS_CUDA_HOME=${PRAXIS_CUDA_HOME:-/usr/local/cuda-13.0}  # nvcc is not on PATH here
+OPTIMIST_SHA=2cb8a0e5218f596976bb534ec1f05a34437a6fd2      # github.com/MaxSobolMark/Optimist
+OPTIMIST_REV=6670ff0ff292b6f6ed653d32a97a7099605aa971      # CMU-AIRe/Optimist (gated, 72.2 GB)
 FLASH_ATTN_WHEEL=https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.3/flash_attn-2.8.3+cu12torch2.8cxx11abiTRUE-cp312-cp312-linux_x86_64.whl
 
 CONDA="$CONDA_ROOT/bin/conda"
@@ -191,6 +195,24 @@ step_praxis() {
 print('praxis ok, torch', torch.__version__, torch.version.cuda, torch.cuda.is_available(), 'mujoco', mujoco.__version__)"
 }
 
+step_optimist() {
+    local repo="$PROJECTS_ROOT/Optimist" e="$OPTIMIST_ENV"
+    [ -d "$repo/.git" ] || GIT_LFS_SKIP_SMUDGE=1 git clone -q --filter=blob:none https://github.com/MaxSobolMark/Optimist.git "$repo"
+    GIT_LFS_SKIP_SMUDGE=1 git -C "$repo" checkout -q "$OPTIMIST_SHA"
+    # Upstream docs/release/lerobot.md: the inference wheel, built from the checkout.
+    mkenv "$e" 3.12
+    upip "$e" "$repo/scripts/release/inference[cuda]"
+    server_deps "$e"
+    # CPU only: a CUDA backend would preallocate memory on every visible GPU, including busy ones.
+    JAX_PLATFORMS=cpu "$e/bin/python" -c "import jax, optimist.inference.runtime, apps.planner_harness.rig_client.state_bridge; \
+print('optimist ok, jax', jax.__version__)"
+    # Download the package and LTX-2.5 files (gated) and convert LTX once, on the CPU, as upstream's launcher does.
+    load_hf_token
+    mkdir -p "$OPTIMIST_CACHE"
+    (cd "$HOST_ROOT" && JAX_PLATFORMS=cpu HF_XET_HIGH_PERFORMANCE=1 "$e/bin/python" -m scripts.release.launch \
+        CMU-AIRe/Optimist --revision "$OPTIMIST_REV" --cache-dir "$OPTIMIST_CACHE" --prepare-only)
+}
+
 step_models() {
     load_hf_token
     export HF_XET_HIGH_PERFORMANCE=1
@@ -239,7 +261,7 @@ step_tailscale() {
 step_check() {
     local missing=0 path
     for path in "$LEROBOT_ENV/bin/python" "$PI05_ENV/bin/python" "$LINGBOT_ENV/bin/python" "$G05_ENV/bin/python" \
-                "$SAM3_ENV/bin/python" "$SAM3_CKPT" "$TOOLS_ROOT/tailscale/tailscaled" "$PRAXIS_ENV/bin/python" \
+                "$SAM3_ENV/bin/python" "$SAM3_CKPT" "$TOOLS_ROOT/tailscale/tailscaled" "$PRAXIS_ENV/bin/python" "$OPTIMIST_ENV/bin/python" \
                 "$QWEN_ENV/bin/vllm" "$HF_HUB_CACHE/models--${QWEN_REPO//\//--}/snapshots/$QWEN_REV/config.json"; do
         [ -e "$path" ] || { echo "MISSING $path"; missing=$((missing + 1)); }
     done
@@ -254,7 +276,7 @@ step_check() {
 STEPS=("$@")
 [ ${#STEPS[@]} -gt 0 ] || STEPS=(all)
 if [ "${STEPS[0]}" = all ]; then
-    STEPS=(tools repos models lerobot pi05 lingbot g05 sam3 qwen tailscale praxis check)
+    STEPS=(tools repos models lerobot pi05 lingbot g05 sam3 qwen tailscale praxis optimist check)
 fi
 for s in "${STEPS[@]}"; do
     echo "==================== setup: $s ===================="
