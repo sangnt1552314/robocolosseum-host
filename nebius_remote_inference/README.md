@@ -248,6 +248,44 @@ python3 nebius_remote_inference/policy_server_relay.py --remote http://colosseum
 - Watch stderr for `optimist: rejected chunk: ...`.
 - Disk: the package, LTX files and env take ~115 GB.
 
+## GR00T 2 (franka)
+
+NVIDIA's GR00T 2 base model (`g2-base`, tag `oxe_droid_relative_eef_relative_joint`) runs in the Docker
+container `gr00t2` on GPU 6. Its policy server speaks ZeroMQ on the container's own loopback only.
+`gr00t2/adapter.py` runs inside that container and gives it the franka `/act` contract; `gr00t2/serve.py`
+runs on the host and forwards `127.0.0.1:9162` to it. The nodes of the main `start.sh` run make that
+`http://colosseum-yam:9162` (or `colosseum-so101`). The model server itself is not changed.
+
+The container sees `projects/Gr00T/gr00t2` as `/workspace/gr00t2`, so the two files are copied there:
+
+```bash
+cp nebius_remote_inference/gr00t2/*.py /home/minghui/tansang/projects/Gr00T/gr00t2/adapter/
+tmux new -s gr00t2-adapter
+python3 /home/minghui/tansang/projects/Gr00T/gr00t2/adapter/serve.py     # Ctrl-C stops both parts
+curl http://127.0.0.1:9162/healthz                                       # from another shell
+```
+
+It needs `sudo docker` (the account is not in the `docker` group). The adapter is restarted if it ends, but
+the container and the policy server in it are started separately.
+
+- **Pose:** the checkpoint also reads the flange pose. It comes from Panda forward kinematics of the joints,
+  or from `cartesian_position` (DROID's xyz + XYZ Euler) if the request has it. The two agree to under
+  0.001 mm on 80 rows of `cadene/droid_1.0.1`.
+- **Cameras:** it reads three. Without `external_cam_2` the third is black, as in NVIDIA's MolmoSpaces evaluation.
+- **History:** it reads frames from 12, 9, 6 and 3 steps ago (15 Hz). Without `history` the current frame is
+  repeated, so the model sees a still scene. No Policy Server adapter sends franka history yet.
+- **Actions:** absolute joint targets at 15 Hz and a gripper (0 open, 1 closed). The first 16 of 24 rows are
+  returned, as many as NVIDIA executes (`--rows`).
+- NVIDIA's DROID evaluations also use `--codec h264` and guidance 3.0. The running server has `--codec none`;
+  guidance was left at its default.
+
+Policy Server: relay `python3 policy_server_relay.py --remote http://colosseum-yam:9162 --port 9262 &`, then
+`endpoint: http://127.0.0.1:9262`, `action_space: joint_position`, `action_dim: 8`, `control_hz: 15`,
+`max_horizon: 16`, `backend_options: {adapter: molmoact2}` (it sends the same franka request).
+
+Measured: `/act` 0.43-0.46 s on the server; 3.3-3.6 s from Singapore for one request with two raw 512x288
+frames, nearly all of it upload. It has not driven a robot.
+
 ## LLM agent: Qwen4-35B-A3B
 
 `Qwen/Qwen4-35B-A3B-FP8` (official FP8, revision `96ea0a85`) is served with vLLM as an
