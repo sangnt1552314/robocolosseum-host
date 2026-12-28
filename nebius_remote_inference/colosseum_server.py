@@ -31,6 +31,8 @@ import argparse
 import base64
 import json
 import os
+import select
+import socket
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -120,8 +122,31 @@ def act(policy, config, robot, images, state, instruction, num_steps=None, histo
     return actions
 
 
-def timed_act(*args):
-    """act(), returning (start time, actions) so time spent queued can be logged."""
+class ClientGone(Exception):
+    """The client closed its connection: nobody is waiting for this answer."""
+
+
+class IncompleteRequest(Exception):
+    """The client closed its connection before the whole request had arrived."""
+
+
+def client_gone(connection):
+    ready, _, _ = select.select([connection], [], [], 0)
+    try:
+        return bool(ready) and connection.recv(1, socket.MSG_PEEK) == b""
+    except OSError:
+        return True
+
+
+def log(message):
+    print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), message, file=sys.stderr, flush=True)
+
+
+def timed_act(connection, *args):
+    """act(), returning (start time, actions) so time spent queued can be logged. Skips a request
+    whose client gave up while it was queued, so it does not delay the ones behind it."""
+    if client_gone(connection):
+        raise ClientGone
     start = time.perf_counter()
     return start, act(*args)
 
@@ -152,11 +177,14 @@ def dump_request(server, robot, images, state, instruction, actions):
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 30  # seconds a socket may sit idle (set from --read-timeout in main)
-    def reply(self, status, payload):
+
+    def reply(self, status, payload, timing=None):
         body = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        if timing:
+            self.send_header("X-Act-Timing", timing)
         self.end_headers()
         self.wfile.write(body)
 
@@ -170,16 +198,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/act":
             self.reply(404, {"error": "not found"})
             return
+        request_id = self.headers.get("X-Request-Id", "-")[:100]
+        start = time.perf_counter()
         try:
-            start = time.perf_counter()
-            req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            expected = int(self.headers["Content-Length"])
+            body = self.rfile.read(expected)
             received = time.perf_counter()
+            if len(body) < expected:
+                raise IncompleteRequest(f"got {len(body)} of {expected} bytes")
+            req = json.loads(body)
             robot = self.server.robot
             images = {name: decode_image(req[name]) for name in ROBOTS[robot][0]}
             state = decode(req["state"])
             # One inference at a time, always on the model's own thread (see the module docstring).
             infer_start, actions = self.server.model_thread.submit(
-                timed_act, self.server.policy, self.server.config, robot, images, state,
+                timed_act, self.connection, self.server.policy, self.server.config, robot, images, state,
                 req["instruction"], req.get("num_steps"),
                 decode_history(req.get("history"))).result()
             done = time.perf_counter()
@@ -191,16 +224,22 @@ class Handler(BaseHTTPRequestHandler):
             s = np.asarray(state, np.float32).reshape(-1)
             move = float(np.abs(actions[:, joints] - s[joints]).max())
             first = float(np.abs(actions[0, joints] - s[joints]).max())
-            print(f"/act {actions.shape} in {done - start:.3f}s (upload {received - start:.2f}s, "
-                  f"wait {infer_start - received:.2f}s, infer {done - infer_start:.2f}s) move {move:.3f} first {first:.3f} "
-                  f"task {req['instruction'][:60]!r}", file=sys.stderr)
+            timing = (f"upload {received - start:.2f}s, wait {infer_start - received:.2f}s, "
+                      f"infer {done - infer_start:.2f}s")
+            log(f"/act {actions.shape} in {done - start:.3f}s ({timing}) move {move:.3f} first {first:.3f} "
+                f"task {req['instruction'][:60]!r} id={request_id}")
             dump_request(self.server, robot, images, s, req["instruction"], actions)
-            self.reply(200, {"actions": actions.tolist()})
+            self.reply(200, {"actions": actions.tolist()}, timing)
         except TimeoutError:  # the client stopped sending mid-request (e.g. a dropped tunnel)
-            print(f"/act dropped: request stalled for {self.timeout:g}s "
-                  f"after {time.perf_counter() - start:.1f}s", file=sys.stderr)
+            log(f"/act dropped: request stalled for {self.timeout:g}s "
+                f"after {time.perf_counter() - start:.1f}s id={request_id}")
+            self.close_connection = True
+        except (ClientGone, IncompleteRequest, ConnectionError) as exc:
+            log(f"/act dropped: client closed the connection after {time.perf_counter() - start:.1f}s "
+                f"({type(exc).__name__}: {exc}) id={request_id}")
             self.close_connection = True
         except Exception as exc:
+            log(f"/act failed after {time.perf_counter() - start:.1f}s: {type(exc).__name__}: {exc} id={request_id}")
             traceback.print_exc()
             self.reply(500, {"error": f"{type(exc).__name__}: {exc}"})
 
